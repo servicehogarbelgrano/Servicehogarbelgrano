@@ -53,24 +53,34 @@ function armarPdf() {
     await new Promise(r => setTimeout(r, 250));
     const cv = await window.html2canvas(host, { scale: 2, backgroundColor: '#ffffff', useCORS: true, width: 794 }); host.remove();
     const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), ph = Math.floor(cv.width * 297 / 210);
-    for (let y = 0, n = 0; y < cv.height; y += ph, n++) { const c = document.createElement('canvas'); c.width = cv.width; c.height = Math.min(ph, cv.height - y); c.getContext('2d').drawImage(cv, 0, y, cv.width, c.height, 0, 0, cv.width, c.height); if (n) pdf.addPage(); pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, c.height * 210 / cv.width); }
-    return pdf.output('blob');
+    const pages = [];
+    for (let y = 0, n = 0; y < cv.height; y += ph, n++) { const c = document.createElement('canvas'); c.width = cv.width; c.height = Math.min(ph, cv.height - y); c.getContext('2d').drawImage(cv, 0, y, cv.width, c.height, 0, 0, cv.width, c.height); const u = c.toDataURL('image/jpeg', 0.92); pages.push(u); if (n) pdf.addPage(); pdf.addImage(u, 'JPEG', 0, 0, 210, c.height * 210 / cv.width); }
+    return { blob: pdf.output('blob'), pages };
   })().catch(e => { pdfP = null; throw e; });
   return pdfP;
 }
+function guardarBlob(blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Presupuesto-' + p.numero + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); }
+function cerrarVisor() { const v = document.getElementById('visor'); if (v) v.remove(); document.body.style.overflow = ''; }
 async function bajarPdf() {
   const b = $('pdf'); b.disabled = true; b.textContent = 'Preparando PDF…';
   try {
-    const blob = await armarPdf();
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Presupuesto-' + p.numero + '.pdf'; document.body.appendChild(a); a.click(); a.remove();
+    const r = await armarPdf();
+    cerrarVisor();
+    const v = document.createElement('div'); v.id = 'visor'; v.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#CFD3D7;overflow:auto;-webkit-overflow-scrolling:touch';
+    v.innerHTML = '<div style="position:sticky;top:0;z-index:2;display:flex;gap:8px;background:#262B30;padding:10px 12px;border-bottom:4px solid #F26A1B"><button id="vvol" style="flex:1;margin:0;padding:13px 8px;border:2px solid #fff;border-radius:8px;background:transparent;color:#fff;font:700 17px Barlow,sans-serif">← Volver</button><button id="vgua" style="flex:1;margin:0;padding:13px 8px;border:0;border-radius:8px;background:#F26A1B;color:#262B30;font:700 17px Barlow,sans-serif">Guardar PDF</button>' + (navigator.share ? '<button id="vcmp" style="flex:1;margin:0;padding:13px 8px;border:2px solid #fff;border-radius:8px;background:transparent;color:#fff;font:700 17px Barlow,sans-serif">⤴ Compartir</button>' : '') + '</div><div style="max-width:820px;margin:0 auto;padding:10px">' + r.pages.map(u => '<img src="' + u + '" alt="Presupuesto" style="width:100%;display:block;margin:0 0 10px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25)">').join('') + '</div>';
+    document.body.appendChild(v); document.body.style.overflow = 'hidden'; history.pushState({ visor: 1 }, '');
+    $('vvol').onclick = () => { if (history.state && history.state.visor) history.back(); else cerrarVisor(); };
+    $('vgua').onclick = () => guardarBlob(r.blob);
+    if ($('vcmp')) $('vcmp').onclick = compartirPdf;
     b.textContent = 'Descargar PDF';
   } catch (_) { b.textContent = 'No se pudo armar el PDF'; }
   b.disabled = false;
 }
+window.addEventListener('popstate', cerrarVisor);
 async function compartirPdf() {
-  const b = $('cmp'); b.disabled = true; const t = b.textContent; b.textContent = 'Preparando PDF…';
+  const b = $('vcmp') || $('cmp'); b.disabled = true; const t = b.textContent; b.textContent = 'Preparando PDF…';
   try {
-    const blob = await armarPdf(), file = new File([blob], 'Presupuesto-' + p.numero + '.pdf', { type: 'application/pdf' });
+    const blob = (await armarPdf()).blob, file = new File([blob], 'Presupuesto-' + p.numero + '.pdf', { type: 'application/pdf' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Presupuesto ' + p.numero + ' - Service Hogar Belgrano' });
     else await navigator.share({ title: 'Presupuesto ' + p.numero + ' - Service Hogar Belgrano', url: location.href });
   } catch (e) { if (e && e.name !== 'AbortError') b.textContent = 'No se pudo compartir'; else b.textContent = t; b.disabled = false; return; }
