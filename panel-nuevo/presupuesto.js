@@ -28,7 +28,7 @@ function ver(msg) {
   const tec = POR_NOMBRE[p.tecnico] || POR_NOMBRE.Mauricio;
   const det = (p.texto || '').split('\n').filter(x => x.trim()).map(x => '<p>' + esc(x) + '</p>').join('');
   const mat = (p.mat || []).length ? '<h4>' + (p.eq && p.eq !== 'aire' ? 'Repuestos incluidos' : 'Materiales incluidos') + '</h4><ul>' + p.mat.map(m => '<li>' + esc(m) + '</li>').join('') + '</ul>' : '';
-  const resp = p.estado === 'aceptado' ? '<div class="cubre">✓ Aceptaste este presupuesto. Gracias, ' + esc(tec.nombre) + ' se comunica con vos.</div>' : p.estado === 'pensando' ? '<div class="cubre">Marcaste que lo estás pensando. Cuando quieras, podés aceptarlo desde acá.</div>' : '';
+  const resp = msg ? '' : p.estado === 'aceptado' ? '<div class="cubre">✓ Aceptaste este presupuesto. Gracias, ' + esc(tec.nombre) + ' se comunica con vos.</div>' : p.estado === 'pensando' ? '<div class="cubre">Marcaste que lo estás pensando. Cuando quieras, podés aceptarlo desde acá.</div>' : '';
   $('app').innerHTML = '<div class="card" id="pcard" style="padding:0;overflow:hidden">' + docHTML() + '</div>' + (msg ? '<div class="cubre">' + msg + '</div>' : '') + resp +
     (venc ? '<p class="err">Este presupuesto ya venció. Escribinos si querés que lo actualicemos.</p>' : (p.estado === 'aceptado' ? '' : '<button class="btn" id="si" style="width:100%">Aceptar presupuesto</button>' + (p.estado === 'pensando' ? '' : '<button class="btn sec" id="pen" style="width:100%;margin-top:8px">Lo voy a pensar</button>'))) +
     '<button class="btn sec" id="pdf" style="width:100%;margin-top:8px">Descargar PDF</button>' +

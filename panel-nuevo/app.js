@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611281349';
+import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611281400';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -574,7 +574,7 @@ function presRedactar(p) {
   if (p.eq && p.eq !== 'aire') {
     const mo = p.items.filter(i => i.sec === 'mo' && i.desc.trim()).map(i => i.desc.trim().replace(/\.$/, ''));
     const nom = (EQ_PRES[p.eq] || 'equipo').toLowerCase();
-    const t = mo.length ? ['Reparación de ' + nom + ', con los siguientes trabajos:'].concat(mo.map(x => '• ' + x.charAt(0).toUpperCase() + x.slice(1) + '.'), ['Incluye mano de obra y repuestos, con prueba final de funcionamiento, dejando el equipo andando correctamente.']).join('\n') : '';
+    const t = mo.length ? ['Reparación de ' + nom + ', con los siguientes trabajos:'].concat(mo.map(x => '• ' + x.charAt(0).toUpperCase() + x.slice(1) + '.'), ['Incluye mano de obra y repuestos, con prueba final de funcionamiento, dejando el equipo funcionando correctamente.']).join('\n') : '';
     p.texto = t; const e = $('ptexto'); if (e) e.value = t; return;
   }
   const orden = x => /^desinstal/i.test(x.desc.trim()) ? 0 : 1;
