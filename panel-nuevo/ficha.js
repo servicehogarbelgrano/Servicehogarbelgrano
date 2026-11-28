@@ -49,6 +49,7 @@ async function abrir(clave, recordar) {
   } catch (e) { vLogin(e.message); }
 }
 
+function fnc(t) { return String(t || '').replace(/\bandando\b/gi, m => m[0] === 'A' ? 'Funcionando' : 'funcionando'); }
 function vFicha() {
   const { e, svcs, clave } = actual, eq = EQ[e.tipo] || EQ.otro, ult = svcs[0];
   const vigente = s => addDias(s.fecha, +s.garantiaDias || 0) >= hoy();
@@ -63,9 +64,9 @@ function vFicha() {
     const mes = d.toLocaleDateString('es-AR', { month: 'short' }).replace('.', '').toUpperCase();
     return '<div class="svc2"><div class="sf"><b>' + d.getDate() + '</b><span>' + mes + '</span><em>' + d.getFullYear() + '</em></div><div class="sc">' +
       '<div class="sh">Service realizado por <b>' + esc(s.tecnico) + '</b></div>' +
-      (s.items && s.items.length ? '<div class="cps">' + s.items.map(i => '<span class="cp">' + esc(i) + '</span>').join('') + '</div>' : '') +
-      (s.detalle ? '<p class="det">' + esc(s.detalle) + '</p>' : '') +
-      (s.motivo ? '<p class="mot"><b>Motivo:</b> ' + esc(s.motivo) + '</p>' : '') +
+      (s.items && s.items.length ? '<div class="cps">' + s.items.map(i => '<span class="cp">' + esc(fnc(i)) + '</span>').join('') + '</div>' : '') +
+      (s.detalle ? '<p class="det">' + esc(fnc(s.detalle)) + '</p>' : '') +
+      (s.motivo ? '<p class="mot"><b>Motivo:</b> ' + esc(fnc(s.motivo)) + '</p>' : '') +
       (s.fotos && s.fotos.length ? '<div class="fotos">' + s.fotos.map(u => '<img src="' + u + '" alt="Foto del service" data-foto="1">').join('') + '</div>' : '') +
       '<span class="pill ' + (ok ? 'si' : 'no') + '">' + (ok ? '✔ Garantía vigente' : 'Garantía vencida') + ' · ' + s.garantiaDias + ' días · ' + (ok ? 'vence ' : 'venció ') + fechaCorta(v) + '</span>' +
       '<button class="sec chico2" data-comp="' + s.id + '">📄 Comprobante (imprimir o guardar PDF)</button>' +
@@ -119,7 +120,7 @@ document.addEventListener('click', ev => {
   d = document.createElement('div'); d.id = 'comp';
   const fila = (k, x) => x ? '<tr><th>' + k + '</th><td>' + esc(x) + '</td></tr>' : '';
   d.innerHTML = '<div class="ch"><img src="' + NEGOCIO.logo + '" alt="" onerror="this.remove()"><div><h1>' + NEGOCIO.nombre + '</h1><p>' + esc(NEGOCIO.direccion) + '<br>WhatsApp: Mauricio ' + '11 6571-1314' + ' · Bruno ' + '11 6748-9192' + '<br>' + NEGOCIO.web + ' · ' + NEGOCIO.instagram + '</p></div></div>' +
-    '<h2>Comprobante de service</h2><table>' + fila('Fecha', fechaCorta(s.fecha)) + fila('Cliente', e.clienteNombre) + fila('Equipo', (eq.nombre + ' ' + (e.marca || '') + ' ' + (e.modelo || '')).trim()) + fila('Clave del equipo', fmtClave(actual.clave)) + fila('Técnico', s.tecnico) + fila('Trabajo realizado', (s.items && s.items.length ? s.items.join(', ') + '. ' : '') + (s.detalle || '')) + fila('Motivo / falla', s.motivo) + fila('Garantía', s.garantiaDias + ' días, vence el ' + fechaCorta(v)) + '</table>' +
+    '<h2>Comprobante de service</h2><table>' + fila('Fecha', fechaCorta(s.fecha)) + fila('Cliente', e.clienteNombre) + fila('Equipo', (eq.nombre + ' ' + (e.marca || '') + ' ' + (e.modelo || '')).trim()) + fila('Clave del equipo', fmtClave(actual.clave)) + fila('Técnico', s.tecnico) + fila('Trabajo realizado', fnc((s.items && s.items.length ? s.items.join(', ') + '. ' : '') + (s.detalle || ''))) + fila('Motivo / falla', fnc(s.motivo)) + fila('Garantía', s.garantiaDias + ' días, vence el ' + fechaCorta(v)) + '</table>' +
     '<div class="qrb">' + qrSvg(FICHA_URL + '#' + normClave(actual.clave)) + '<p>Escaneá este código para ver el historial y la garantía de tu equipo online.</p></div>' + '<h3>Condiciones de la garantía</h3><p class="cg">' + esc(GARANTIA_TEXTO.replace('{dias}', s.garantiaDias)) + '</p><p class="pie">Este comprobante acredita el servicio realizado y no es una factura. Ficha online: ' + NEGOCIO.web + '/ficha.html (clave ' + fmtClave(actual.clave) + ').</p>';
   d.insertAdjacentHTML('afterbegin', '<div class="barra"><button id="cimp">Imprimir o guardar PDF</button><button class="sec" id="ccer">Cerrar</button></div>');
   document.body.appendChild(d); document.body.classList.add('vcomp'); window.scrollTo(0, 0); history.pushState({ comp: 1 }, '');
