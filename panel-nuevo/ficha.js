@@ -1,8 +1,8 @@
 import qrcode from './qrcode.mjs';
-import { firebaseConfig, SDK, TECNICOS, POR_NOMBRE, EQ, GARANTIA_TEXTO, NEGOCIO, FICHA_URL, esc, normClave, fmtClave, addDias, fechaCorta, waLink, BASE, LINK_RESENA } from './config.js';
+import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, EQ, GARANTIA_TEXTO, NEGOCIO, FICHA_URL, esc, normClave, fmtClave, addDias, fechaCorta, waLink, BASE, LINK_RESENA } from './config.js';
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getFirestore, doc, getDoc, getDocs, collection } = await import(SDK + 'firebase-firestore.js');
-const db = getFirestore(initializeApp(firebaseConfig));
+const app = initializeApp(firebaseConfig); await protegerApp(app); const db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const hoy = () => new Date().toISOString().slice(0, 10);
 const guardadas = () => { try { return JSON.parse(localStorage.getItem('claves') || '[]'); } catch (_) { return []; } };

@@ -1,7 +1,7 @@
-import { firebaseConfig, SDK, POR_NOMBRE, NEGOCIO, esc, fechaCorta, addDias, waLink } from './config.js';
+import { protegerApp, firebaseConfig, SDK, POR_NOMBRE, NEGOCIO, esc, fechaCorta, addDias, waLink } from './config.js';
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getFirestore, doc, getDoc, updateDoc } = await import(SDK + 'firebase-firestore.js');
-const db = getFirestore(initializeApp(firebaseConfig));
+const app = initializeApp(firebaseConfig); await protegerApp(app); const db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const id = (location.hash || '').replace('#', '').replace(/[^a-zA-Z0-9]/g, '');
 const $$ = n => '$' + Math.round(+n || 0).toLocaleString('es-AR');

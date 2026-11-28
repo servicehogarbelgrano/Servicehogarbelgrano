@@ -145,3 +145,9 @@ export const FRASES = {
 export const demostrativo = art => art.startsWith('el ') ? 'este ' + art.slice(3) : art.startsWith('la ') ? 'esta ' + art.slice(3) : 'este equipo';
 
 export const NEGOCIO = { nombre: 'Service Hogar Belgrano', direccion: "O'Higgins 2183 Local 11, Belgrano, CABA", web: 'servicehogarbelgrano.com.ar', instagram: '@servicehogarbelgrano', logo: 'https://servicehogarbelgrano.com.ar/logo.png' };
+
+// App Check (reCAPTCHA Enterprise): comprueba que las consultas vengan de nuestras páginas. La clave del sitio es pública.
+export const RECAPTCHA_KEY = '6LeHKTcuAAAAAGknVnFqCjVnOaaE9_Sxv4co6Bh-';
+export async function protegerApp(app) {
+  try { const m = await import(SDK + 'firebase-app-check.js'); m.initializeAppCheck(app, { provider: new m.ReCaptchaEnterpriseProvider(RECAPTCHA_KEY), isTokenAutoRefreshEnabled: true }); } catch (_) {}
+}
