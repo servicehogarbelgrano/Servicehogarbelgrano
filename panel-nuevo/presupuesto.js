@@ -37,6 +37,7 @@ function ver(msg) {
   const si = $('si'), pen = $('pen');
   if ($('pdf')) $('pdf').onclick = bajarPdf;
   if ($('cmp')) $('cmp').onclick = compartirPdf;
+  { const v = document.createElement('button'); v.className = 'btn sec'; v.style.cssText = 'width:100%;margin-top:8px'; v.textContent = '← Volver'; v.onclick = () => { if (history.length > 1) history.back(); else location.href = 'https://servicehogarbelgrano.com.ar/'; }; $('app').appendChild(v); }
   setTimeout(() => { armarPdf().catch(() => {}); }, 1200);
   if (si) si.onclick = () => responder('aceptado');
   if (pen) pen.onclick = () => responder('pensando');
