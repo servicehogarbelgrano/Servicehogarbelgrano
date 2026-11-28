@@ -32,16 +32,20 @@ function ver(msg) {
   $('app').innerHTML = '<div class="card" id="pcard" style="padding:0;overflow:hidden">' + docHTML() + '</div>' + (msg ? '<div class="cubre">' + msg + '</div>' : '') + resp +
     (venc ? '<p class="err">Este presupuesto ya venció. Escribinos si querés que lo actualicemos.</p>' : (p.estado === 'aceptado' ? '' : '<button class="btn" id="si" style="width:100%">Aceptar presupuesto</button>' + (p.estado === 'pensando' ? '' : '<button class="btn sec" id="pen" style="width:100%;margin-top:8px">Lo voy a pensar</button>'))) +
     '<button class="btn sec" id="pdf" style="width:100%;margin-top:8px">Descargar PDF</button>' +
+    (navigator.share ? '<button class="btn sec" id="cmp" style="width:100%;margin-top:8px">⤴ Compartir PDF</button>' : '') +
     '<a class="btn sec" style="width:100%;margin-top:8px;text-align:center;box-sizing:border-box" href="' + waLink(tec.tel, 'Hola ' + tec.nombre + ', consulto por el presupuesto ' + p.numero + '.') + '">Escribirle a ' + esc(tec.nombre) + ' por WhatsApp</a>';
   const si = $('si'), pen = $('pen');
   if ($('pdf')) $('pdf').onclick = bajarPdf;
+  if ($('cmp')) $('cmp').onclick = compartirPdf;
+  setTimeout(() => { armarPdf().catch(() => {}); }, 1200);
   if (si) si.onclick = () => responder('aceptado');
   if (pen) pen.onclick = () => responder('pensando');
 }
 const cargarJs = src => new Promise((ok, ko) => { if (document.querySelector('script[data-lib="' + src + '"]')) return ok(); const t = document.createElement('script'); t.src = src; t.dataset.lib = src; t.onload = ok; t.onerror = () => ko(new Error('lib')); document.head.appendChild(t); });
-async function bajarPdf() {
-  const b = $('pdf'); b.disabled = true; b.textContent = 'Preparando PDF…';
-  try {
+let pdfP = null;
+function armarPdf() {
+  if (pdfP) return pdfP;
+  pdfP = (async () => {
     await cargarJs('panel-nuevo/vendor/html2canvas.min.js?v=1'); await cargarJs('panel-nuevo/vendor/jspdf.umd.min.js?v=1');
     const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff'; host.innerHTML = docHTML(); document.body.appendChild(host);
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
@@ -49,10 +53,27 @@ async function bajarPdf() {
     const cv = await window.html2canvas(host, { scale: 2, backgroundColor: '#ffffff', useCORS: true, width: 794 }); host.remove();
     const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), ph = Math.floor(cv.width * 297 / 210);
     for (let y = 0, n = 0; y < cv.height; y += ph, n++) { const c = document.createElement('canvas'); c.width = cv.width; c.height = Math.min(ph, cv.height - y); c.getContext('2d').drawImage(cv, 0, y, cv.width, c.height, 0, 0, cv.width, c.height); if (n) pdf.addPage(); pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, c.height * 210 / cv.width); }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(pdf.output('blob')); a.download = 'Presupuesto-' + p.numero + '.pdf'; document.body.appendChild(a); a.click(); a.remove();
+    return pdf.output('blob');
+  })().catch(e => { pdfP = null; throw e; });
+  return pdfP;
+}
+async function bajarPdf() {
+  const b = $('pdf'); b.disabled = true; b.textContent = 'Preparando PDF…';
+  try {
+    const blob = await armarPdf();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Presupuesto-' + p.numero + '.pdf'; document.body.appendChild(a); a.click(); a.remove();
     b.textContent = 'Descargar PDF';
   } catch (_) { b.textContent = 'No se pudo armar el PDF'; }
   b.disabled = false;
+}
+async function compartirPdf() {
+  const b = $('cmp'); b.disabled = true; const t = b.textContent; b.textContent = 'Preparando PDF…';
+  try {
+    const blob = await armarPdf(), file = new File([blob], 'Presupuesto-' + p.numero + '.pdf', { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Presupuesto ' + p.numero + ' - Service Hogar Belgrano' });
+    else await navigator.share({ title: 'Presupuesto ' + p.numero + ' - Service Hogar Belgrano', url: location.href });
+  } catch (e) { if (e && e.name !== 'AbortError') b.textContent = 'No se pudo compartir'; else b.textContent = t; b.disabled = false; return; }
+  b.textContent = t; b.disabled = false;
 }
 async function responder(estado) {
   const tec = POR_NOMBRE[p.tecnico] || POR_NOMBRE.Mauricio;
