@@ -393,3 +393,5 @@ ol.pasos{margin:0 0 14px;padding-left:22px;max-width:70ch}ol.pasos li{margin-bot
 .skip:focus{top:12px}
 
 .zonas a{text-decoration-color:var(--naranja);text-decoration-thickness:2px;text-underline-offset:3px}
+
+.rv p{display:-webkit-box;-webkit-line-clamp:9;-webkit-box-orient:vertical;overflow:hidden}
