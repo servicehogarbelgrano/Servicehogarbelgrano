@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611300749';
+import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611300751';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -58,7 +58,7 @@ function iniciar() {
   const mes = hoyISO().slice(0, 7) + '-01';
   escuchar(query(collection(db, 'movimientos'), where('fecha', '>=', mes)), s => S.movs = s.docs.map(d => ({ id: d.id, ...d.data() })));
   escuchar(doc(db, 'config', 't_' + S.tec.nombre), s => { S.cfg = fusion(DEFAULT_CFG, s.exists() ? s.data() : {}); aplicarApariencia(); });
-  escuchar(doc(db, 'config', 'respaldo_completo'), s => { S.ultResp = s.exists() ? (s.data().fecha || '') : ''; S.ultRespOk = true; });
+  escuchar(doc(db, 'config', 'respaldo_completo'), s => { S.ultResp = s.exists() ? (s.data().fecha || '') : ''; S.respOculto = s.exists() ? (s.data().ocultoHasta || '') : ''; S.ultRespOk = true; });
   escuchar(doc(db, 'config', 'items'), s => { S.items = { ...ITEMS, ...(s.exists() ? s.data() : {}) }; });
 }
 function fusion(base, extra) { const o = JSON.parse(JSON.stringify(base)); for (const k in extra) { if (k === 'textos') o.textos = { ...o.textos, ...extra.textos }; else o[k] = extra[k]; } return o; }
@@ -110,7 +110,7 @@ const _f = 0;
 const filtroHTML = () => '<div class="filtro"><button data-acc="filtro" data-v="mine" class="' + (S.filtro === 'mine' ? 'sel' : '') + '">' + S.tec.nombre + '</button><button data-acc="filtro" data-v="todos" class="' + (S.filtro === 'todos' ? 'sel' : '') + '">Todos</button></div>';
 
 function respDias() { if (!S.ultRespOk) return -1; if (!S.ultResp) return 9999; return Math.round((new Date(hoyISO() + 'T12:00:00') - new Date(S.ultResp + 'T12:00:00')) / 86400000); }
-function respAviso() { const d = respDias(); return d >= 15 ? '<div class="card"><h2>Respaldo completo</h2><small>' + (d >= 9999 ? 'Todavía no hiciste ninguno.' : 'Hace ' + d + ' días que no hacés uno.') + '</small><button class="prim" data-nav="config">Hacerlo ahora</button></div>' : ''; }
+function respAviso() { const d = respDias(); if (S.respOculto && hoyISO() < S.respOculto) return ''; return d >= 15 ? '<div class="card"><h2>Respaldo completo</h2><small>' + (d >= 9999 ? 'Todavía no hiciste ninguno.' : 'Hace ' + d + ' días que no hacés uno.') + '</small><div class="atajos"><button class="prim" data-nav="config">Hacerlo ahora</button><button class="chico sec" data-acc="respQuitar">Quitar</button></div></div>' : ''; }
 function respPres() {
   const l = S.presup.map(x => ({ x, u: S.pub[x.id] })).filter(o => o.u && o.u.respuestaTs > (o.u.leidoTs || 0) && (S.filtro === 'todos' || o.x.tecnico === S.tec.nombre)).sort((a, b) => b.u.respuestaTs - a.u.respuestaTs);
   return l.length ? '<div class="card"><h2>Respuestas de presupuestos</h2>' + l.map(o => '<div class="fila clic" data-acc="abrirPres" data-id="' + o.x.id + '"><div><b>' + esc(o.x.cliente && o.x.cliente.nombre || 'Sin nombre') + '</b><br><small>' + (o.u.estado === 'aceptado' ? '✅ Aceptó' : '🤔 Lo está pensando') + ' · ' + esc(o.x.numero) + ' · ' + fechaCorta(new Date(o.u.respuestaTs).toISOString().slice(0, 10)) + '</small></div><span><button class="chico sec" data-acc="presLeido" data-id="' + o.x.id + '">Quitar</button></span></div>').join('') + '</div>' : '';
@@ -348,6 +348,7 @@ const ACC = {
     } catch (e) { say('No se pudo: ' + (e && e.message || e)); }
     bt.disabled = false;
   },
+  respQuitar: () => { const d = new Date(Date.now() - 3 * 3600000 + 7 * 86400000).toISOString().slice(0, 10); setDoc(doc(db, 'config', 'respaldo_completo'), { ocultoHasta: d }, { merge: true }); },
   respaldoGuardar: async () => {
     const r = window.__resp; if (!r) return;
     try { if (navigator.canShare && navigator.canShare({ files: [r.file] })) { await navigator.share({ files: [r.file], title: r.fn }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
