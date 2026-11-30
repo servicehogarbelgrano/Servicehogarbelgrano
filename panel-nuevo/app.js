@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611300810';
+import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611300838';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -175,7 +175,7 @@ function vNuevoCliente() {
 function vCliente() {
   const c = S.clientes.find(x => x.id === S.p.id); if (!c) return '<p class="vacio">Cliente no encontrado.</p>';
   const eqs = equiposDe(c.id);
-  return '<div class="top"><h1>' + esc(c.nombre) + '</h1></div><div class="card"><label>Nombre</label><input id="c_nombre" value="' + esc(c.nombre) + '"><label>Teléfono</label><input id="c_tel" type="tel" value="' + esc(verTel(c.telefono)) + '"><label>Dirección</label><input id="c_dir" value="' + esc(c.direccion) + '"><p class="err" id="err"></p><button class="prim" data-acc="guardarCliente" data-id="' + c.id + '">Guardar datos</button></div>' +
+  return '<div class="top"><h1>' + esc(c.nombre) + '</h1></div><div class="card"><label>Nombre</label><input id="c_nombre" value="' + esc(c.nombre) + '"><label>Teléfono</label><input id="c_tel" type="tel" value="' + esc(verTel(c.telefono)) + '"><label>Dirección</label><div style="display:flex;gap:8px;align-items:center"><input id="c_dir" style="flex:1" value="' + esc(c.direccion) + '">' + mapaBtn(c.direccion) + '</div><p class="err" id="err"></p><button class="prim" data-acc="guardarCliente" data-id="' + c.id + '">Guardar datos</button></div>' +
     '<div class="card"><h2>Equipos</h2>' + (eqs.length ? eqs.map(e => '<div class="fila clic" data-acc="abrirEquipo" data-id="' + e.id + '"><div><b>' + esc((EQ[e.tipo] || EQ.otro).nombre) + ' ' + esc(e.marca) + '</b>' + (e.baja ? ' <span class="chip">Dado de baja</span>' : '') + '<br><small>Clave ' + fmtClave(e.id) + (e.ultimaFecha ? ' · último service ' + fechaCorta(e.ultimaFecha) + ' (' + esc(e.ultimoTecnico) + ')' : '') + '</small></div><span>›</span></div>').join('') : '<p class="vacio">Sin equipos.</p>') + '<button class="sec" data-acc="irAgregarEquipo" data-id="' + c.id + '">+ Agregar otro equipo</button></div><button class="sec chico" data-acc="borrarCliente" data-id="' + c.id + '">Borrar cliente</button>';
 }
 
@@ -186,11 +186,13 @@ async function cargarSvcs(clave) {
   try { const c = await getDocs(query(collection(db, 'cobros'), where('clave', '==', clave))); c.docs.forEach(d => S.cobrosEq[d.id] = d.data()); } catch (_) {}
   pintar();
 }
+function mapaUrl(d) { d = String(d || '').trim(); if (!/caba|capital|buenos aires|provincia|bs\.? ?as/i.test(d)) d += ', CABA, Argentina'; return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(d); }
+function mapaBtn(d, chico) { if (!String(d || '').trim()) return ''; return '<a href="' + esc(mapaUrl(d)) + '" target="_blank" rel="noopener" title="Abrir en Google Maps" aria-label="Abrir en Google Maps" style="text-decoration:none;font-size:' + (chico ? '18px' : '26px') + ';line-height:1">📍</a>'; }
 function vEquipo() {
   const e = S.equipos.find(x => x.id === S.p.id); if (!e) return '<p class="vacio">Equipo no encontrado.</p>';
   const c = clienteDe(e), eq = EQ[e.tipo] || EQ.otro;
   const m = e.mantenimiento || { tipo: 'ninguno' };
-  return '<div class="top"><h1>' + esc(eq.nombre) + ' ' + esc(e.marca) + '</h1><small>' + (c ? esc(c.nombre) : '') + '</small></div>' +
+  return '<div class="top"><h1>' + esc(eq.nombre) + ' ' + esc(e.marca) + '</h1><small>' + (c ? esc(c.nombre) + (c.direccion ? ' · ' + esc(c.direccion) + ' ' + mapaBtn(c.direccion, 1) : '') : '') + '</small></div>' +
     '<div class="card clave" data-acc="menuClave" data-id="' + e.id + '"><small>Clave del equipo (tocá para reenviar o copiar)</small><div class="key">' + fmtClave(e.id) + '</div></div>' +
     (S.p.menu ? '<div class="card"><button class="prim" data-acc="enviarFicha" data-id="' + e.id + '">Reenviar por WhatsApp</button><button class="sec" data-acc="copiarClave" data-id="' + e.id + '">Copiar clave</button></div>' : '') +
     (e.baja ? '<div class="card baja"><b>Dado de baja por el cliente</b><p>Los avisos están frenados.</p><button class="sec" data-acc="reactivar" data-id="' + e.id + '">Reactivar equipo</button></div>' : '') +
