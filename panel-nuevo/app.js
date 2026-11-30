@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611300807';
+import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611300810';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -349,7 +349,7 @@ const ACC = {
       const fn = 'respaldo-completo-' + hoyISO() + '.json', blob = new Blob([JSON.stringify(out)], { type: 'application/json' }), file = new File([blob], fn, { type: 'application/json' });
       await setDoc(doc(db, 'config', 'respaldo_completo'), { tipo: 'respaldo', fecha: hoyISO(), ts: Date.now(), documentos: n, por: S.tec.nombre });
       window.__resp = { blob, file, fn, n };
-      if (est) est.innerHTML = '<p>Listo: ' + n + ' registros (' + Math.round(blob.size / 1024) + ' KB). Guardá el archivo:</p><button class="prim" data-acc="respaldoGuardar">Guardar / compartir archivo</button>';
+      const est = $('respEst'); if (est) est.innerHTML = '<p>Listo: ' + n + ' registros (' + Math.round(blob.size / 1024) + ' KB). Guardá el archivo:</p><button class="prim" data-acc="respaldoGuardar">Guardar / compartir archivo</button>';
     } catch (e) { say('Se cortó: ' + (e && e.message || e)); }
     bt.disabled = false;
   },
