@@ -35,12 +35,11 @@ $('entrar').onclick = async () => {
 onAuthStateChanged(auth, u => {
   unsubs.forEach(f => f()); unsubs = [];
   S.user = u;
-  if (!u) { try { localStorage.removeItem('tecnico'); } catch (_) {} $('login').hidden = false; $('app').hidden = true; $('nav').hidden = true; return; }
+  if (!u) { $('login').hidden = false; $('app').hidden = true; $('nav').hidden = true; return; }
   const mail = (u.email || '').toLowerCase();
   S.tec = TECNICOS[mail] || null;
   if (!S.tec) { $('lerr').textContent = 'Este mail (' + mail + ') no está habilitado.'; signOut(auth); return; }
   $('login').hidden = true; $('app').hidden = false; $('nav').hidden = false;
-  try { localStorage.setItem('tecnico', S.tec.nombre); } catch (_) {}
   S.filtro = 'mine'; iniciar();
 });
 
@@ -49,7 +48,7 @@ function escuchar(ref, fn) {
 }
 function iniciar() {
   escuchar(collection(db, 'clientes'), s => S.clientes = s.docs.map(d => ({ id: d.id, ...d.data() })));
-  escuchar(collection(db, 'equipos'), s => { S.equipos = s.docs.map(d => ({ id: d.id, ...d.data() })); abrirPendiente(); });
+  escuchar(collection(db, 'equipos'), s => S.equipos = s.docs.map(d => ({ id: d.id, ...d.data() })));
   escuchar(query(collection(db, 'avisos'), where('estado', '==', 'pendiente')), s => S.avisos = s.docs.map(d => ({ id: d.id, ...d.data() })));
   escuchar(query(collection(db, 'avisos'), where('estado', 'in', ['enviado', 'descartado'])), s => S.hechos = s.docs.map(d => ({ id: d.id, ...d.data() })));
   unsubs.push(onSnapshot(query(collection(db, 'cobros'), where('fecha', '>=', hoyISO().slice(0, 7) + '-01')), s => { S.cobros = s.docs.map(d => ({ id: d.id, ...d.data() })); pintar(); }, () => {}));
@@ -123,7 +122,7 @@ function vInicio() {
   const sig = vencen[0];
   return '<div class="top"><h1>Inicio</h1>' + filtroHTML() + '</div>' +
     '<div class="tarjetas"><div class="tj"><b>' + movs.length + '</b><span>Services del mes</span></div><div class="tj"><b>' + vencen.length + '</b><span>Para hoy</span></div><div class="tj"><b>' + S.clientes.filter(c => { const eq = equiposDe(c.id); return !eq.length || eq.some(esMio); }).length + '</b><span>Clientes</span></div><div class="tj"><b>' + S.equipos.filter(esMio).length + '</b><span>Equipos</span></div></div>' +
-    '<button class="prim grande" data-acc="escanear">📷 Escanear sticker</button><div class="atajos"><button class="prim" data-nav="equipos">Equipos</button><button class="sec" data-acc="irEnviados">Enviados</button><button class="sec" data-acc="irCobros">Cobros</button></div>' +
+    '<div class="atajos"><button class="prim" data-nav="equipos">Equipos</button><button class="sec" data-acc="irEnviados">Enviados</button><button class="sec" data-acc="irCobros">Cobros</button></div>' +
     respPres() +
     (sig ? '<div class="card tanda"><small>Siguiente aviso (quedan ' + vencen.length + ')</small><h2>' + esc(sig.cliente) + ' · ' + esc((EQ[sig.equipo] || EQ.otro).nombre) + '</h2><p>' + ETIQ[sig.tipo] + '</p><button class="prim grande" data-acc="enviarAviso" data-id="' + sig.id + '">Enviar por WhatsApp</button><button class="sec" data-acc="noMandar" data-id="' + sig.id + '">No mandar</button></div>' : '') +
     '<div class="card"><h2>Para hoy</h2>' + (vencen.length ? (E.h ? vencen : vencen.slice(0, MAXH)).map(fila).join('') + mas(vencen.length - MAXH, 'h') : '<p class="vacio">Nada para hoy.</p>') + '</div>' +
@@ -173,63 +172,6 @@ function vCliente() {
   const eqs = equiposDe(c.id);
   return '<div class="top"><h1>' + esc(c.nombre) + '</h1></div><div class="card"><label>Nombre</label><input id="c_nombre" value="' + esc(c.nombre) + '"><label>Teléfono</label><input id="c_tel" type="tel" value="' + esc(verTel(c.telefono)) + '"><label>Dirección</label><input id="c_dir" value="' + esc(c.direccion) + '"><p class="err" id="err"></p><button class="prim" data-acc="guardarCliente" data-id="' + c.id + '">Guardar datos</button></div>' +
     '<div class="card"><h2>Equipos</h2>' + (eqs.length ? eqs.map(e => '<div class="fila clic" data-acc="abrirEquipo" data-id="' + e.id + '"><div><b>' + esc((EQ[e.tipo] || EQ.otro).nombre) + ' ' + esc(e.marca) + '</b>' + (e.baja ? ' <span class="chip">Dado de baja</span>' : '') + '<br><small>Clave ' + fmtClave(e.id) + (e.ultimaFecha ? ' · último service ' + fechaCorta(e.ultimaFecha) + ' (' + esc(e.ultimoTecnico) + ')' : '') + '</small></div><span>›</span></div>').join('') : '<p class="vacio">Sin equipos.</p>') + '<button class="sec" data-acc="irAgregarEquipo" data-id="' + c.id + '">+ Agregar otro equipo</button></div><button class="sec chico" data-acc="borrarCliente" data-id="' + c.id + '">Borrar cliente</button>';
-}
-
-/* Abrir un equipo por su clave: desde el escáner o desde la ficha pública (/panel-nuevo/#eq=CLAVE) */
-let eqPendiente = (location.hash.match(/eq=([A-Za-z0-9-]+)/) || [])[1] || '';
-function abrirPorClave(k) {
-  k = normClave(k); const e = S.equipos.find(x => normClave(x.id) === k);
-  if (!e) return false;
-  ir('equipo', { id: e.id }); cargarSvcs(e.id); return true;
-}
-function abrirPendiente() {
-  if (!eqPendiente || !S.equipos.length) return;
-  const k = eqPendiente; eqPendiente = '';
-  try { history.replaceState(history.state, '', location.pathname); } catch (_) {}
-  if (!abrirPorClave(k)) S.msg = 'No encontré el equipo ' + fmtClave(k) + '.';
-}
-/* Lector de QR: el del navegador si existe (Android), si no jsQR (iPhone) */
-function cargarJsQR() {
-  if (window.jsQR) return Promise.resolve();
-  return new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = 'vendor/jsQR.js'; sc.onload = ok; sc.onerror = mal; document.head.appendChild(sc); });
-}
-async function lectorQR() {
-  if ('BarcodeDetector' in window) {
-    try { if ((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) { const det = new BarcodeDetector({ formats: ['qr_code'] }); return async v => { const r = await det.detect(v); return r[0] && r[0].rawValue; }; } } catch (_) {}
-  }
-  await cargarJsQR();
-  const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
-  return async v => {
-    if (!v.videoWidth) return '';
-    const k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
-    cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
-    cx.drawImage(v, 0, 0, cv.width, cv.height);
-    const r = window.jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
-    return r && r.data;
-  };
-}
-async function escanear() {
-  let leer; try { leer = await lectorQR(); } catch (_) { alert('No se pudo cargar el lector de QR. Revisá la conexión y probá de nuevo.'); return; }
-  let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); } catch (e) { alert('No se pudo abrir la cámara (' + (e.name || e.message) + '). Revisá el permiso de cámara del navegador.'); return; }
-  const o = document.createElement('div'); o.id = 'scan';
-  o.innerHTML = '<video playsinline muted autoplay></video><div class="marco"></div><p>Apuntá al QR del sticker</p><button class="sec">Cancelar</button>';
-  document.body.appendChild(o);
-  let fin = false; const cerrar = () => { fin = true; st.getTracks().forEach(t => t.stop()); o.remove(); };
-  o.querySelector('button').onclick = cerrar;
-  const v = o.querySelector('video'); v.srcObject = st; try { await v.play(); } catch (_) {}
-  const buscar = async () => {
-    if (fin) return;
-    try {
-      const txt = await leer(v);
-      if (txt) {
-        const k = txt.includes('#') ? txt.split('#').pop() : txt;
-        if (S.equipos.some(x => normClave(x.id) === normClave(k))) { cerrar(); if (navigator.vibrate) navigator.vibrate(80); abrirPorClave(k); return; }
-        o.querySelector('p').textContent = 'Ese QR no es de un equipo cargado';
-      }
-    } catch (_) {}
-    setTimeout(buscar, 200);
-  };
-  buscar();
 }
 
 async function cargarSvcs(clave) {
@@ -376,7 +318,6 @@ const ACC = {
   filtro: el => { S.filtro = el.dataset.v; pintar(); },
   enviarAviso: el => { const a = S.avisos.find(x => x.id === el.dataset.id); if (!a) return; abrirWA(a.telefono, textoAviso(a)); marcarAviso(a.id, 'enviado'); },
   volverPend: el => setDoc(doc(db, 'avisos', el.dataset.id), { estado: 'pendiente' }, { merge: true }),
-  escanear: () => escanear(),
   irEnviados: () => ir('enviados'),
   irCobros: () => ir('cobros'),
   irPres: () => ir('presupuestos'),

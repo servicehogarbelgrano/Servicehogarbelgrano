@@ -80,8 +80,7 @@ function vFicha() {
     ? '<div class="gar si"><div class="gt">✔ Garantía vigente</div><div class="gd">Vence el ' + largo(mejor.v) + '</div><small>' + (resta === 0 ? 'Vence hoy' : resta === 1 ? 'Te queda 1 día' : 'Te quedan ' + resta + ' días') + '</small><div class="barra-g"><i style="width:' + pct + '%"></i></div></div>'
     : '<div class="gar no"><div class="gt">Garantía vencida</div><div class="gd">Venció el ' + largo(mejor.v) + '</div><small>Si el equipo tiene un problema, escribinos y lo revisamos.</small></div>';
   const nomEq = (eq.nombre + ' ' + (e.marca || '') + ' ' + (e.modelo || '')).trim();
-  let tecn = ''; try { tecn = localStorage.getItem('tecnico') || ''; } catch (_) {}
-  $('app').innerHTML = (tecn ? '<a href="/panel-nuevo/#eq=' + normClave(clave) + '" style="display:block;text-align:center;background:#1f2937;color:#fff;border-radius:12px;padding:12px;margin-bottom:12px;font-weight:600;text-decoration:none">🔧 Abrir en el panel técnico</a>' : '') +
+  $('app').innerHTML =
     '<div class="eqh"><small>' + esc(eq.nombre) + (e.clienteNombre ? ' de ' + esc(e.clienteNombre) : '') + '</small><h2>' + esc(nomEq) + '</h2><span class="clavetag">' + fmtClave(clave) + '</span>' + (svcs.length ? '' : '<p><small>Todavía no hay services registrados.</small></p>') + (e.baja ? '<p class="mal">Este equipo figura dado de baja.</p>' : '') + '</div>' +
     garHTML +
     '<div class="accs"><a class="btn oro grande" href="' + waLink(tec.tel, 'Hola ' + tec.nombre + ', quiero pedir un service para mi ' + eq.nombre.toLowerCase() + ' (clave ' + fmtClave(clave) + ').') + '">🛠 Pedir un service a ' + tec.nombre + '</a>' +
