@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611281408';
+import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611300749';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -58,6 +58,7 @@ function iniciar() {
   const mes = hoyISO().slice(0, 7) + '-01';
   escuchar(query(collection(db, 'movimientos'), where('fecha', '>=', mes)), s => S.movs = s.docs.map(d => ({ id: d.id, ...d.data() })));
   escuchar(doc(db, 'config', 't_' + S.tec.nombre), s => { S.cfg = fusion(DEFAULT_CFG, s.exists() ? s.data() : {}); aplicarApariencia(); });
+  escuchar(doc(db, 'config', 'respaldo_completo'), s => { S.ultResp = s.exists() ? (s.data().fecha || '') : ''; S.ultRespOk = true; });
   escuchar(doc(db, 'config', 'items'), s => { S.items = { ...ITEMS, ...(s.exists() ? s.data() : {}) }; });
 }
 function fusion(base, extra) { const o = JSON.parse(JSON.stringify(base)); for (const k in extra) { if (k === 'textos') o.textos = { ...o.textos, ...extra.textos }; else o[k] = extra[k]; } return o; }
@@ -108,6 +109,8 @@ window.addEventListener('online', pintar); window.addEventListener('offline', pi
 const _f = 0;
 const filtroHTML = () => '<div class="filtro"><button data-acc="filtro" data-v="mine" class="' + (S.filtro === 'mine' ? 'sel' : '') + '">' + S.tec.nombre + '</button><button data-acc="filtro" data-v="todos" class="' + (S.filtro === 'todos' ? 'sel' : '') + '">Todos</button></div>';
 
+function respDias() { if (!S.ultRespOk) return -1; if (!S.ultResp) return 9999; return Math.round((new Date(hoyISO() + 'T12:00:00') - new Date(S.ultResp + 'T12:00:00')) / 86400000); }
+function respAviso() { const d = respDias(); return d >= 15 ? '<div class="card"><h2>Respaldo completo</h2><small>' + (d >= 9999 ? 'Todavía no hiciste ninguno.' : 'Hace ' + d + ' días que no hacés uno.') + '</small><button class="prim" data-nav="config">Hacerlo ahora</button></div>' : ''; }
 function respPres() {
   const l = S.presup.map(x => ({ x, u: S.pub[x.id] })).filter(o => o.u && o.u.respuestaTs > (o.u.leidoTs || 0) && (S.filtro === 'todos' || o.x.tecnico === S.tec.nombre)).sort((a, b) => b.u.respuestaTs - a.u.respuestaTs);
   return l.length ? '<div class="card"><h2>Respuestas de presupuestos</h2>' + l.map(o => '<div class="fila clic" data-acc="abrirPres" data-id="' + o.x.id + '"><div><b>' + esc(o.x.cliente && o.x.cliente.nombre || 'Sin nombre') + '</b><br><small>' + (o.u.estado === 'aceptado' ? '✅ Aceptó' : '🤔 Lo está pensando') + ' · ' + esc(o.x.numero) + ' · ' + fechaCorta(new Date(o.u.respuestaTs).toISOString().slice(0, 10)) + '</small></div><span><button class="chico sec" data-acc="presLeido" data-id="' + o.x.id + '">Quitar</button></span></div>').join('') + '</div>' : '';
@@ -123,6 +126,7 @@ function vInicio() {
   return '<div class="top"><h1>Inicio</h1>' + filtroHTML() + '</div>' +
     '<div class="tarjetas"><div class="tj"><b>' + movs.length + '</b><span>Services del mes</span></div><div class="tj"><b>' + vencen.length + '</b><span>Para hoy</span></div><div class="tj"><b>' + S.clientes.filter(c => { const eq = equiposDe(c.id); return !eq.length || eq.some(esMio); }).length + '</b><span>Clientes</span></div><div class="tj"><b>' + S.equipos.filter(esMio).length + '</b><span>Equipos</span></div></div>' +
     '<div class="atajos"><button class="prim" data-nav="equipos">Equipos</button><button class="sec" data-acc="irEnviados">Enviados</button><button class="sec" data-acc="irCobros">Cobros</button></div>' +
+    respAviso() +
     respPres() +
     (sig ? '<div class="card tanda"><small>Siguiente aviso (quedan ' + vencen.length + ')</small><h2>' + esc(sig.cliente) + ' · ' + esc((EQ[sig.equipo] || EQ.otro).nombre) + '</h2><p>' + ETIQ[sig.tipo] + '</p><button class="prim grande" data-acc="enviarAviso" data-id="' + sig.id + '">Enviar por WhatsApp</button><button class="sec" data-acc="noMandar" data-id="' + sig.id + '">No mandar</button></div>' : '') +
     '<div class="card"><h2>Para hoy</h2>' + (vencen.length ? (E.h ? vencen : vencen.slice(0, MAXH)).map(fila).join('') + mas(vencen.length - MAXH, 'h') : '<p class="vacio">Nada para hoy.</p>') + '</div>' +
@@ -299,6 +303,7 @@ function vConfig() {
       fi('Cómo funciona cada cosa', '', '<button class="lnk" data-acc="irInfo">Ver info</button>') +
       fi('<span class="lnk" data-acc="irStickers">Stickers hoja A3 ›</span>', '16 por hoja. Tocá el nombre para verlos.', '<button class="lnk" data-acc="stickersPdf">Imprimir o enviar</button>')) +
     (S.user.email.toLowerCase() === 'mauricio.d.bustos@gmail.com' ? grupo('Técnicos habilitados (solo dueño)', '<div class="fi"><input id="nuevoTec" class="mini" type="email" placeholder="mail@gmail.com"><button class="lnk" data-acc="addTec">Habilitar</button></div>') : '') +
+    '<div class="gt">Respaldo completo (con fotos)</div><div class="grupo"><div class="fi col"><small>Baja un archivo con todos los clientes, equipos, services y fotos. Guardalo en Drive, iCloud o la compu. Último: ' + (S.ultResp ? fechaCorta(S.ultResp) : 'ninguno') + '</small><div id="respEst"></div><button class="prim" data-acc="respaldoCompleto">Hacer respaldo completo</button></div></div>' +
     '<div class="gt">Aplicación</div><div class="grupo"><div class="fi"><div class="ft"><b>Versión</b><small>' + esc(String(window.__ver || '—')) + '</small></div><button class="prim chico" data-acc="actualizar">Actualizar</button></div></div>' +
     '<button class="lnk salir" data-acc="salir">Cerrar sesión</button>';
 }
@@ -327,6 +332,27 @@ const ACC = {
   presAdd: el => { const p = S.p.pres; p.items.push({ sec: el.dataset.sec, desc: el.dataset.n || '' }); presRedactar(p); pintar(); setTimeout(() => { const l = document.querySelectorAll('[data-pf=desc]'); const u = l[l.length - 1]; if (u && !el.dataset.n) u.focus(); }, 60); },
   presDel: el => { const p = S.p.pres; p.items.splice(+el.dataset.i, 1); presRedactar(p); pintar(); },
   presEq: el => { const p = S.p.pres, v = el.dataset.v; if (p.enviado || (p.eq || 'aire') === v) return; if (p.items.some(i => i.desc.trim()) && !confirm('Se borran los ítems cargados para armar el presupuesto de ' + EQ_PRES[v] + '. ¿Seguir?')) return; p.eq = v; p.items = []; p.textoEditado = false; presRedactar(p); pintar(); },
+  respaldoCompleto: async el => {
+    const est = $('respEst'), bt = el; bt.disabled = true; const say = t => { if (est) est.innerHTML = '<p>' + esc(t) + '</p>'; };
+    try {
+      const out = { app: 'service-hogar-panel', version: 1, fecha: new Date().toISOString(), por: S.tec.nombre, colecciones: {}, services: {} };
+      let n = 0;
+      for (const c of ['clientes', 'equipos', 'config', 'avisos', 'cobros', 'movimientos', 'presupuestos_pub', 'tecnicos']) {
+        say('Leyendo ' + c + '…'); const sn = await getDocs(collection(db, c)); out.colecciones[c] = {}; sn.docs.forEach(d => { out.colecciones[c][d.id] = d.data(); n++; });
+      }
+      for (const id of Object.keys(out.colecciones.equipos)) { say('Leyendo services…'); const sn = await getDocs(collection(db, 'equipos', id, 'services')); sn.docs.forEach(d => { out.services['equipos/' + id + '/services/' + d.id] = d.data(); n++; }); }
+      const fn = 'respaldo-completo-' + hoyISO() + '.json', blob = new Blob([JSON.stringify(out)], { type: 'application/json' }), file = new File([blob], fn, { type: 'application/json' });
+      await setDoc(doc(db, 'config', 'respaldo_completo'), { tipo: 'respaldo', fecha: hoyISO(), documentos: n, por: S.tec.nombre });
+      window.__resp = { blob, file, fn };
+      if (est) est.innerHTML = '<p>Listo: ' + n + ' registros (' + Math.round(blob.size / 1024) + ' KB). Guardá el archivo:</p><button class="prim" data-acc="respaldoGuardar">Guardar / compartir archivo</button>';
+    } catch (e) { say('No se pudo: ' + (e && e.message || e)); }
+    bt.disabled = false;
+  },
+  respaldoGuardar: async () => {
+    const r = window.__resp; if (!r) return;
+    try { if (navigator.canShare && navigator.canShare({ files: [r.file] })) { await navigator.share({ files: [r.file], title: r.fn }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(r.blob); a.download = r.fn; document.body.appendChild(a); a.click(); a.remove();
+  },
   actualizar: async () => { try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (_) {} try { sessionStorage.clear(); } catch (_) {} location.replace(location.pathname + '?r=' + Date.now()); },
   presRegen: () => { const p = S.p.pres; p.textoEditado = false; presRedactar(p); pintar(); },
   presACliente: () => { const p = S.p.pres, tel = limpiarTel(p.cliente.tel), ex = tel && S.clientes.find(c => c.telefono === tel); pickEq = ''; if (ex) ir('nuevoCliente', { cliente: ex }); else ir('nuevoCliente', { pre: { nombre: p.cliente.nombre, tel: p.cliente.tel, dir: p.cliente.dir } }); },
