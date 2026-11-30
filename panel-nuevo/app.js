@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611300838';
+import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611302017';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -163,6 +163,7 @@ function vClientes() {
 
 function equipoForm(pref = '', e = {}) {
   return '<label>Electrodoméstico *</label><div class="botones" id="eqbtns">' + EQUIPOS.map(x => '<button type="button" data-acc="pickEq" data-v="' + x.id + '" class="eqb ' + (e.tipo === x.id ? 'sel' : '') + '">' + x.nombre + '</button>').join('') + '</div>' +
+    '<div class="etq"><button type="button" class="sec" data-acc="etqFoto">📷 Foto de la etiqueta (completa marca, modelo y serie)</button><input type="file" id="fotoEtq" accept="image/*" hidden><div id="etqEst"></div></div>' +
     '<div class="dos"><div><label>Marca</label><input id="marca" value="' + esc(e.marca) + '"></div><div><label>Modelo</label><input id="modelo" value="' + esc(e.modelo) + '"></div></div><label>N° de serie</label><input id="serie" value="' + esc(e.serie) + '">';
 }
 function vNuevoCliente() {
@@ -362,6 +363,8 @@ const ACC = {
     const a = document.createElement('a'); a.href = URL.createObjectURL(r.blob); a.download = r.fn; document.body.appendChild(a); a.click(); a.remove();
   },
   actualizar: async () => { try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (_) {} try { sessionStorage.clear(); } catch (_) {} location.replace(location.pathname + '?r=' + Date.now()); },
+  dictar: () => dictarToggle(),
+  etqFoto: () => { const i = $('fotoEtq'); if (i) { i.value = ''; i.click(); } },
   presRegen: () => { const p = S.p.pres; p.textoEditado = false; presRedactar(p); pintar(); },
   presACliente: () => { const p = S.p.pres, tel = limpiarTel(p.cliente.tel), ex = tel && S.clientes.find(c => c.telefono === tel); pickEq = ''; if (ex) ir('nuevoCliente', { cliente: ex }); else ir('nuevoCliente', { pre: { nombre: p.cliente.nombre, tel: p.cliente.tel, dir: p.cliente.dir } }); },
   presGuardar: () => { presGuardar(); history.back(); },
@@ -635,6 +638,105 @@ function presGuardar() {
   p.items.forEach(it => { const l = cat[it.sec]; if (!l.some(x => x.toLowerCase() === it.desc.trim().toLowerCase())) { l.push(it.desc.trim()); cambio = true; } });
   if (cambio) { S.presCat = { ...S.presCat, [catKey('mo', p.eq)]: cat.mo.slice(0, 40), [catKey('mat', p.eq)]: cat.mat.slice(0, 40) }; setDoc(doc(db, 'config', 'presCat'), S.presCat).catch(() => {}); }
 }
+// ===== IA (Gemini vía Firebase AI Logic). App aparte con SDK 12 para no tocar el resto. =====
+const SDK_IA = 'https://www.gstatic.com/firebasejs/12.6.0/';
+let IA = null;
+async function modeloIA() {
+  if (IA) return IA;
+  const A = await import(SDK_IA + 'firebase-app.js'), M = await import(SDK_IA + 'firebase-ai.js');
+  const a = A.getApps().find(x => x.name === 'ia') || A.initializeApp(firebaseConfig, 'ia');
+  try { const C = await import(SDK_IA + 'firebase-app-check.js'); C.initializeAppCheck(a, { provider: new C.ReCaptchaEnterpriseProvider(RECAPTCHA_KEY), isTokenAutoRefreshEnabled: true }); } catch (_) {}
+  IA = M.getGenerativeModel(M.getAI(a, { backend: new M.GoogleAIBackend() }), { model: 'gemini-2.5-flash', generationConfig: { responseMimeType: 'application/json', temperature: 0.3 } });
+  return IA;
+}
+async function pedirIA(prompt, b64, mime) {
+  const m = await modeloIA();
+  const r = await m.generateContent([prompt, { inlineData: { data: b64, mimeType: mime } }]);
+  let t = r.response.text().trim().replace(/^```(json)?/i, '').replace(/```$/, '').trim();
+  return JSON.parse(t);
+}
+function errIA(e) {
+  const m = String(e && e.message || e);
+  if (/permission|403|not enabled|has not been used|API_NOT|firebasevertexai|SERVICE_DISABLED/i.test(m)) return 'La IA todavía no está activada en Firebase.';
+  if (/429|quota|RESOURCE_EXHAUSTED/i.test(m)) return 'Se llegó al límite gratis de la IA por hoy. Probá más tarde.';
+  if (/JSON/i.test(m)) return 'La IA respondió algo raro. Probá de nuevo.';
+  return 'No se pudo (' + m.slice(0, 120) + ').';
+}
+const aB64 = blob => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => ko(new Error('leer')); r.readAsDataURL(blob); });
+// --- Dictado de presupuesto ---
+let REC = null;
+function dictarHTML() {
+  const d = S.dict || {};
+  const bt = d.estado === 'grabando' ? '<button class="prim grande" style="background:#b91c1c" data-acc="dictar">⏹ Terminar y armar presupuesto</button>' : d.estado === 'pensando' ? '<button class="prim grande" disabled>Armando presupuesto…</button>' : '<button class="prim grande" data-acc="dictar">🎤 Dictar presupuesto</button>';
+  return '<div class="card">' + bt + '<small>' + (d.estado === 'grabando' ? 'Grabando… contá el trabajo, el equipo, el cliente y el precio. Máximo 2 minutos.' : 'Contá el trabajo con tus palabras. Lo ordena, usa tus ítems y lo redacta prolijo. Lo revisás antes de mandarlo.') + '</small>' + (d.msg ? '<p class="' + (d.ok ? '' : 'err') + '">' + esc(d.msg) + '</p>' : '') + '</div>';
+}
+async function dictarToggle() {
+  const p = S.p && S.p.pres; if (!p || p.enviado) return;
+  if (REC && REC.state === 'recording') { REC.stop(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { S.dict = { msg: 'Este celular no deja grabar desde la app.' }; pintar(); return; }
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { S.dict = { msg: 'No hay permiso para usar el micrófono. Activalo en Ajustes y probá de nuevo.' }; pintar(); return; }
+  const tipo = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+  const partes = []; REC = tipo ? new MediaRecorder(st, { mimeType: tipo }) : new MediaRecorder(st);
+  REC.ondataavailable = e => { if (e.data && e.data.size) partes.push(e.data); };
+  const tope = setTimeout(() => { if (REC && REC.state === 'recording') REC.stop(); }, 120000);
+  REC.onstop = async () => {
+    clearTimeout(tope); st.getTracks().forEach(t => t.stop());
+    const mime = (REC.mimeType || tipo || 'audio/mp4').split(';')[0]; const blob = new Blob(partes, { type: mime }); REC = null;
+    if (blob.size < 2000) { S.dict = { msg: 'No se escuchó nada. Probá de nuevo.' }; pintar(); return; }
+    S.dict = { estado: 'pensando' }; pintar();
+    try { const r = await pedirIA(promptPres(p), await aB64(blob), mime); aplicarDictado(r); }
+    catch (e) { S.dict = { msg: errIA(e) }; pintar(); }
+  };
+  REC.start(1000); S.dict = { estado: 'grabando' }; pintar();
+}
+function promptPres(p) {
+  const cats = Object.keys(EQ_PRES).map(k => '- ' + k + ' (' + EQ_PRES[k] + '): trabajos = ' + JSON.stringify(catDe('mo', k)) + (catDe('mat', k).length ? '; materiales = ' + JSON.stringify(catDe('mat', k)) : '')).join('\n');
+  return 'Sos el asistente de presupuestos de Service Hogar Belgrano, un servicio técnico de electrodomésticos y aires acondicionados en Belgrano, CABA. ' +
+    'Escuchá el audio del técnico (español rioplatense) y armá un presupuesto. Respondé SOLO un JSON con esta forma: ' +
+    '{"eq":"<una de: ' + Object.keys(EQ_PRES).join(', ') + '>","cliente":{"nombre":"","tel":"","dir":""},"items":[{"sec":"mo|mat","desc":""}],"texto":"","precio":0,"notas":""}.\n' +
+    'Reglas:\n1) "items" con sec "mo" son trabajos/mano de obra; "mat" son materiales o repuestos incluidos.\n' +
+    '2) Si un trabajo coincide con un ítem del catálogo de ese equipo, usá EXACTAMENTE ese texto. Si no existe, creá un ítem nuevo con una frase completa, prolija y profesional, empezando con mayúscula y sin punto final (ej.: "Cambio de capacitor de arranque del compresor").\n' +
+    '3) "texto": la descripción del trabajo para el cliente, redactada profesional y clara, en español rioplatense neutro (sin voseo informal ni muletillas), una oración por línea separadas con \\n, sin precios. Nunca uses la palabra "andando": usá "funcionando".\n' +
+    '4) "precio": número entero en pesos argentinos del total que dijo el técnico ("40 mil" = 40000, "ciento veinte lucas" = 120000). Si no dijo precio, 0. Si dijo varios montos, sumalos.\n' +
+    '5) Datos del cliente solo si los dijo; si no, dejalos vacíos. No inventes nada.\n' +
+    '6) "notas": solo aclaraciones que dijo el técnico (garantía, plazos, forma de pago); si no dijo nada, vacío.\n' +
+    'Equipo elegido ahora en pantalla: ' + (p.eq || 'aire') + ' (usalo si el audio no dice otro).\nCatálogo por equipo:\n' + cats;
+}
+function aplicarDictado(r) {
+  const p = S.p && S.p.pres; if (!p || p.enviado || !r) return;
+  if (p.items.some(i => i.desc.trim()) && !confirm('Ya hay ítems cargados. ¿Reemplazarlos por lo que dictaste?')) { S.dict = {}; pintar(); return; }
+  const eq = EQ_PRES[r.eq] ? r.eq : (p.eq || 'aire'); p.eq = eq;
+  const c = r.cliente || {}; ['nombre', 'tel', 'dir'].forEach(k => { if (c[k] && !String(p.cliente[k] || '').trim()) p.cliente[k] = String(c[k]).trim(); });
+  p.items = (Array.isArray(r.items) ? r.items : []).filter(i => i && String(i.desc || '').trim()).map(i => ({ sec: i.sec === 'mat' ? 'mat' : 'mo', desc: fnc(String(i.desc).trim().replace(/\.$/, '')) }));
+  if (String(r.texto || '').trim()) { p.texto = fnc(String(r.texto).trim()); p.textoEditado = true; } else { p.textoEditado = false; presRedactar(p); }
+  const pr = Math.round(+r.precio || 0); if (pr > 0) p.precio = pr;
+  if (String(r.notas || '').trim()) p.notas = (p.notas ? p.notas + '\n' : '') + fnc(String(r.notas).trim());
+  const nuevos = p.items.filter(i => !catDe(i.sec, eq).some(x => x.toLowerCase() === i.desc.toLowerCase())).length;
+  S.dict = { ok: true, msg: 'Listo. Revisalo y tocá Guardar.' + (nuevos ? ' Hay ' + nuevos + ' ítem' + (nuevos > 1 ? 's nuevos' : ' nuevo') + ' que se suman a tu lista al guardar.' : '') };
+  pintar();
+}
+// --- Foto de la etiqueta ---
+async function fotoIA(file) {
+  let im, w, h;
+  if (window.createImageBitmap) { try { im = await createImageBitmap(file); w = im.width; h = im.height; } catch (_) { im = null; } }
+  if (!im) { const url = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(new Error('leer')); r.readAsDataURL(file); }); im = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('foto')); i.src = url; }); w = im.naturalWidth || im.width; h = im.naturalHeight || im.height; }
+  const k = Math.min(1, 1600 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); if (im.close) im.close();
+  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+document.addEventListener('change', async ev => {
+  const t = ev.target; if (!t || t.id !== 'fotoEtq') return;
+  const f = t.files && t.files[0]; if (!f) return;
+  const est = () => $('etqEst'), say = (m, ok) => { const e = est(); if (e) e.innerHTML = '<p class="' + (ok ? '' : 'err') + '">' + esc(m) + '</p>'; };
+  say('Leyendo la etiqueta…', true);
+  try {
+    const r = await pedirIA('Es la foto de la etiqueta o chapa de un electrodoméstico o aire acondicionado. Respondé SOLO un JSON: {"tipo":"<una de: ' + EQUIPOS.map(x => x.id).join(', ') + ', o vacío>","marca":"","modelo":"","serie":"","legible":true}. "modelo" es el código de modelo (Model, Mod., Modelo); "serie" es el número de serie (S/N, Serial, N° de serie), no el código de barras de otra cosa. Copiá los códigos exactos, respetando letras y números. Si un dato no se lee con seguridad, dejalo vacío. "legible" false si la foto no se puede leer.', await fotoIA(f), 'image/jpeg');
+    const puse = [];
+    [['marca', 'marca'], ['modelo', 'modelo'], ['serie', 'serie']].forEach(([k, id]) => { const v = String(r[k] || '').trim(); const el = $(id); if (v && el) { el.value = v; puse.push(k); } });
+    if (r.tipo && EQ[r.tipo] && !pickEq) { pickEq = r.tipo; document.querySelectorAll('#app .eqb').forEach(b => b.classList.toggle('sel', b.dataset.v === pickEq)); puse.push('tipo'); }
+    if (!puse.length || r.legible === false) say('No se pudo leer bien la etiqueta. Probá otra foto más cerca y con luz, o completalo a mano.');
+    else say('Completé: ' + puse.join(', ') + '. Revisá que esté bien antes de guardar.', true);
+  } catch (e) { say(errIA(e)); }
+});
 function vPresupuestos() {
   const l = S.presup.filter(x => S.filtro === 'todos' || x.tecnico === S.tec.nombre).sort((a, b) => (b.fecha + b.numero).localeCompare(a.fecha + a.numero)).slice(0, 80);
   const col = { pendiente: 'Pendiente', aceptado: 'Aceptado', rechazado: 'Rechazado', pensando: 'Lo está pensando' };
@@ -652,6 +754,7 @@ function vPresupuesto() {
     return '<div class="gt">' + tit + '</div><div class="grupo pg">' + filas + '<div class="chips">' + chips + (L ? '' : '<button class="chip2 on" data-acc="presAdd" data-sec="' + sec + '">+ Otro</button>') + '</div></div>';
   };
   return '<div class="top"><h1>' + (S.p.nuevo ? 'Nuevo presupuesto' : 'Presupuesto') + '</h1><small>' + esc(p.numero) + '</small></div>' + (L ? '<div class="bloq">Enviado por WhatsApp el ' + fechaCorta(new Date(p.enviado).toISOString().slice(0, 10)) + '. Ya no se puede editar (el estado sí).</div>' : '') +
+    (L ? '' : dictarHTML()) +
     '<div class="gt">Cliente</div><div class="grupo"><div class="fi col"><input data-pt="nombre" placeholder="Nombre" value="' + esc(p.cliente.nombre) + '" autocomplete="off"' + D + '><input data-pt="tel" type="tel" placeholder="Teléfono (para mandarlo por WhatsApp)" value="' + esc(p.cliente.tel) + '" autocomplete="off"' + D + '><input data-pt="dir" placeholder="Dirección o lugar de la instalación" value="' + esc(p.cliente.dir) + '" autocomplete="off"' + D + '></div></div>' +
     '<div class="gt">Equipo</div><div class="grupo pg"><div class="chips">' + Object.keys(EQ_PRES).map(k => '<button class="chip2' + ((p.eq || 'aire') === k ? ' on' : '') + '" data-acc="presEq" data-v="' + k + '"' + D + '>' + EQ_PRES[k] + '</button>').join('') + '</div></div>' +
     bloque('mo', 'Trabajo a realizar') + bloque('mat', (p.eq || 'aire') === 'aire' ? 'Materiales incluidos' : 'Repuestos incluidos (opcional)') +
