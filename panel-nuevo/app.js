@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611300806';
+import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611300807';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -334,19 +334,23 @@ const ACC = {
   presDel: el => { const p = S.p.pres; p.items.splice(+el.dataset.i, 1); presRedactar(p); pintar(); },
   presEq: el => { const p = S.p.pres, v = el.dataset.v; if (p.enviado || (p.eq || 'aire') === v) return; if (p.items.some(i => i.desc.trim()) && !confirm('Se borran los ítems cargados para armar el presupuesto de ' + EQ_PRES[v] + '. ¿Seguir?')) return; p.eq = v; p.items = []; p.textoEditado = false; presRedactar(p); pintar(); },
   respaldoCompleto: async el => {
-    const est = $('respEst'), bt = el; bt.disabled = true; const say = t => { if (est) est.innerHTML = '<p>' + esc(t) + '</p>'; };
+    const bt = el; bt.disabled = true; const t0 = Date.now(); const say = (t, pct) => { const est = $('respEst'); if (est) est.innerHTML = '<p>' + esc(t) + (pct != null ? ' · <b>' + pct + '%</b>' : '') + '</p>' + (pct != null ? '<div style="height:10px;background:#dde3e0;border-radius:6px;overflow:hidden"><div style="height:10px;width:' + pct + '%;background:#0f766e"></div></div><small>' + Math.round((Date.now() - t0) / 1000) + ' s</small>' : ''); };
     try {
       const out = { app: 'service-hogar-panel', version: 1, fecha: new Date().toISOString(), por: S.tec.nombre, colecciones: {}, services: {} };
       let n = 0;
-      for (const c of ['clientes', 'equipos', 'config', 'avisos', 'cobros', 'movimientos', 'presupuestos_pub', 'tecnicos']) {
-        say('Leyendo ' + c + '…'); const sn = await getDocs(collection(db, c)); out.colecciones[c] = {}; sn.docs.forEach(d => { out.colecciones[c][d.id] = d.data(); n++; });
+      const cols = ['clientes', 'equipos', 'config', 'avisos', 'cobros', 'movimientos', 'presupuestos_pub', 'tecnicos']; let hechos = 0, total = cols.length + 1;
+      for (const c of cols) {
+        say('Leyendo ' + c, Math.round(hechos / total * 100)); const sn = await getDocs(collection(db, c)); out.colecciones[c] = {}; sn.docs.forEach(d => { out.colecciones[c][d.id] = d.data(); n++; }); hechos++;
+        if (c === 'equipos') total = cols.length + Object.keys(out.colecciones.equipos).length;
       }
-      for (const id of Object.keys(out.colecciones.equipos)) { say('Leyendo services…'); const sn = await getDocs(collection(db, 'equipos', id, 'services')); sn.docs.forEach(d => { out.services['equipos/' + id + '/services/' + d.id] = d.data(); n++; }); }
+      const ids = Object.keys(out.colecciones.equipos); let k = 0;
+      for (const id of ids) { say('Leyendo equipos y services (' + (++k) + ' de ' + ids.length + ')', Math.round((hechos + k - 1) / total * 100)); const sn = await getDocs(collection(db, 'equipos', id, 'services')); sn.docs.forEach(d => { out.services['equipos/' + id + '/services/' + d.id] = d.data(); n++; }); }
+      say('Armando el archivo', 99);
       const fn = 'respaldo-completo-' + hoyISO() + '.json', blob = new Blob([JSON.stringify(out)], { type: 'application/json' }), file = new File([blob], fn, { type: 'application/json' });
       await setDoc(doc(db, 'config', 'respaldo_completo'), { tipo: 'respaldo', fecha: hoyISO(), ts: Date.now(), documentos: n, por: S.tec.nombre });
       window.__resp = { blob, file, fn, n };
       if (est) est.innerHTML = '<p>Listo: ' + n + ' registros (' + Math.round(blob.size / 1024) + ' KB). Guardá el archivo:</p><button class="prim" data-acc="respaldoGuardar">Guardar / compartir archivo</button>';
-    } catch (e) { say('No se pudo: ' + (e && e.message || e)); }
+    } catch (e) { say('Se cortó: ' + (e && e.message || e)); }
     bt.disabled = false;
   },
   respQuitar: () => { const d = new Date(Date.now() - 3 * 3600000 + 7 * 86400000).toISOString().slice(0, 10); setDoc(doc(db, 'config', 'respaldo_completo'), { ocultoHasta: d }, { merge: true }); },
