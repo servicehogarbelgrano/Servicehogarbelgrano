@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611300752';
+import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611300806';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -110,7 +110,7 @@ const _f = 0;
 const filtroHTML = () => '<div class="filtro"><button data-acc="filtro" data-v="mine" class="' + (S.filtro === 'mine' ? 'sel' : '') + '">' + S.tec.nombre + '</button><button data-acc="filtro" data-v="todos" class="' + (S.filtro === 'todos' ? 'sel' : '') + '">Todos</button></div>';
 
 function respDias() { if (!S.ultRespOk) return -1; if (!S.ultResp) return 9999; return Math.round((new Date(hoyISO() + 'T12:00:00') - new Date(S.ultResp + 'T12:00:00')) / 86400000); }
-function cuandoResp(t) { return new Date(t).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' }) + ' hs'; }
+function cuandoResp(t) { return new Date(t).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }) + ' hs'; }
 function respAviso() { const d = respDias(); if (S.respOculto && hoyISO() < S.respOculto) return ''; return d >= 15 ? '<div class="card"><h2>Respaldo completo</h2><small>' + (d >= 9999 ? 'Todavía no hiciste ninguno.' : 'Hace ' + d + ' días que no hacés uno (último: ' + (S.ultTs ? cuandoResp(S.ultTs) : fechaCorta(S.ultResp)) + ').') + '</small><div class="atajos"><button class="prim" data-nav="config">Hacerlo ahora</button><button class="chico sec" data-acc="respQuitar">Quitar</button></div></div>' : ''; }
 function respPres() {
   const l = S.presup.map(x => ({ x, u: S.pub[x.id] })).filter(o => o.u && o.u.respuestaTs > (o.u.leidoTs || 0) && (S.filtro === 'todos' || o.x.tecnico === S.tec.nombre)).sort((a, b) => b.u.respuestaTs - a.u.respuestaTs);
@@ -304,7 +304,7 @@ function vConfig() {
       fi('Cómo funciona cada cosa', '', '<button class="lnk" data-acc="irInfo">Ver info</button>') +
       fi('<span class="lnk" data-acc="irStickers">Stickers hoja A3 ›</span>', '16 por hoja. Tocá el nombre para verlos.', '<button class="lnk" data-acc="stickersPdf">Imprimir o enviar</button>')) +
     (S.user.email.toLowerCase() === 'mauricio.d.bustos@gmail.com' ? grupo('Técnicos habilitados (solo dueño)', '<div class="fi"><input id="nuevoTec" class="mini" type="email" placeholder="mail@gmail.com"><button class="lnk" data-acc="addTec">Habilitar</button></div>') : '') +
-    '<div class="gt">Respaldo completo (con fotos)</div><div class="grupo"><div class="fi col"><small>Baja un archivo con todos los clientes, equipos, services y fotos. Guardalo en Drive, iCloud o la compu. Último: ' + (S.ultTs ? cuandoResp(S.ultTs) : S.ultResp ? fechaCorta(S.ultResp) : 'ninguno') + '</small><div id="respEst"></div><button class="prim" data-acc="respaldoCompleto">Hacer respaldo completo</button></div></div>' +
+    '<div class="gt">Respaldo completo (con fotos)</div><div class="grupo"><div class="fi col"><small>Baja un archivo con todos los clientes, equipos, services y fotos. Guardalo en Drive, iCloud o la compu. Último: ' + (S.ultTs ? cuandoResp(S.ultTs) : S.ultResp ? fechaCorta(S.ultResp) : 'ninguno') + '</small><div id="respEst">' + (window.__resp ? '<p>Respaldo listo (' + window.__resp.n + ' registros, ' + Math.round(window.__resp.blob.size / 1024) + ' KB). Guardalo ahora:</p><button class="prim" data-acc="respaldoGuardar">Guardar / compartir archivo</button>' : '') + '</div><button class="prim" data-acc="respaldoCompleto">Hacer respaldo completo</button></div></div>' +
     '<div class="gt">Aplicación</div><div class="grupo"><div class="fi"><div class="ft"><b>Versión</b><small>' + esc(String(window.__ver || '—')) + '</small></div><button class="prim chico" data-acc="actualizar">Actualizar</button></div></div>' +
     '<button class="lnk salir" data-acc="salir">Cerrar sesión</button>';
 }
@@ -344,7 +344,7 @@ const ACC = {
       for (const id of Object.keys(out.colecciones.equipos)) { say('Leyendo services…'); const sn = await getDocs(collection(db, 'equipos', id, 'services')); sn.docs.forEach(d => { out.services['equipos/' + id + '/services/' + d.id] = d.data(); n++; }); }
       const fn = 'respaldo-completo-' + hoyISO() + '.json', blob = new Blob([JSON.stringify(out)], { type: 'application/json' }), file = new File([blob], fn, { type: 'application/json' });
       await setDoc(doc(db, 'config', 'respaldo_completo'), { tipo: 'respaldo', fecha: hoyISO(), ts: Date.now(), documentos: n, por: S.tec.nombre });
-      window.__resp = { blob, file, fn };
+      window.__resp = { blob, file, fn, n };
       if (est) est.innerHTML = '<p>Listo: ' + n + ' registros (' + Math.round(blob.size / 1024) + ' KB). Guardá el archivo:</p><button class="prim" data-acc="respaldoGuardar">Guardar / compartir archivo</button>';
     } catch (e) { say('No se pudo: ' + (e && e.message || e)); }
     bt.disabled = false;
