@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202611302017';
+import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612021430';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -561,7 +561,7 @@ function mostrarComprobante(e, s, monto) {
   let qr = ''; try { const q = qrcode(0, 'M'); q.addData(FICHA_URL + '#' + normClave(e.id)); q.make(); qr = q.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); } catch (_) {}
   const old = document.getElementById('comp'); if (old) old.remove();
   const d = document.createElement('div'); d.id = 'comp';
-  d.innerHTML = '<div class="barra"><button id="cimp">Imprimir o guardar PDF</button><button class="sec" id="ccer">Cerrar</button></div>' +
+  d.innerHTML = '<div class="barra"><button id="cpdf" disabled>Preparando PDF…</button><button class="sec" id="cimp">Imprimir</button><button class="sec" id="ccer">Cerrar</button></div>' +
     '<div class="ch"><img src="' + NEGOCIO.logo + '" alt="" onerror="this.remove()"><div><h1>' + NEGOCIO.nombre + '</h1><p>' + esc(NEGOCIO.direccion) + '<br>WhatsApp: Mauricio 11 6571-1314 · Bruno 11 6748-9192<br>' + NEGOCIO.web + ' · ' + NEGOCIO.instagram + '</p></div></div>' +
     '<h2>Comprobante de service</h2><table>' + fila('Fecha', fechaCorta(s.fecha)) + fila('Cliente', e.clienteNombre) + fila('Equipo', (eq.nombre + ' ' + (e.marca || '') + ' ' + (e.modelo || '')).trim()) + fila('Clave del equipo', fmtClave(e.id)) + fila('Técnico', s.tecnico) + fila('Trabajo realizado', fnc((s.items && s.items.length ? s.items.join(', ') + '. ' : '') + (s.detalle || ''))) + fila('Motivo / falla', s.motivo) + (monto ? fila('Importe', '$ ' + Math.round(monto).toLocaleString('es-AR')) : '') + fila('Garantía', s.garantiaDias + ' días, vence el ' + fechaCorta(v)) + '</table>' +
     '<div class="qrb">' + qr + '<p>Escaneá este código para ver el historial y la garantía de tu equipo online.</p></div>' +
@@ -569,6 +569,24 @@ function mostrarComprobante(e, s, monto) {
   document.body.appendChild(d); document.body.classList.add('vcomp'); window.scrollTo(0, 0);
   document.getElementById('ccer').onclick = () => { d.remove(); document.body.classList.remove('vcomp'); };
   document.getElementById('cimp').onclick = () => window.print();
+  compPdfListo('Comprobante-' + fmtClave(e.id) + '-' + s.fecha + '.pdf', 'Comprobante de service - ' + NEGOCIO.nombre);
+}
+async function compPdfListo(nombre, titulo) {
+  const b = document.getElementById('cpdf'); if (!b) return;
+  try {
+    await cargarJs('vendor/html2canvas.min.js?v=1'); await cargarJs('vendor/jspdf.umd.min.js?v=1');
+    await new Promise(r => setTimeout(r, 400));
+    const el = document.getElementById('comp'); if (!el) return;
+    const cv = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true, windowWidth: 760, onclone: doc => { doc.body.classList.add('vcomp'); const c = doc.getElementById('comp'); c.style.cssText += ';position:static;overflow:visible;height:auto;max-height:none;width:760px;max-width:760px;margin:0;padding:24px;'; const br = c.querySelector('.barra'); if (br) br.remove(); } });
+    const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); const W = 210, H = 297; let w = W, h = cv.height * W / cv.width; if (h > H) { w = W * H / h; h = H; }
+    pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', (W - w) / 2, 0, w, h);
+    const blob = pdf.output('blob'), f = new File([blob], nombre, { type: 'application/pdf' });
+    b.disabled = false; b.textContent = 'Guardar o enviar PDF';
+    b.onclick = async () => {
+      try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: titulo }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+    };
+  } catch (er) { b.textContent = 'No se pudo armar el PDF'; }
 }
 
 // ---------------- Presupuestos ----------------
