@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612022043';
+import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612022053';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -675,17 +675,23 @@ function presGuardar() {
 // ===== IA (Gemini vía Firebase AI Logic). App aparte con SDK 12 para no tocar el resto. =====
 const SDK_IA = 'https://www.gstatic.com/firebasejs/12.6.0/';
 let IA = null;
+const MODELOS_IA = ['gemini-3.6-flash', 'gemini-3.5-flash-lite']; // si el primero está saturado o lo retiran, usa el siguiente
 async function modeloIA() {
   if (IA) return IA;
   const A = await import(SDK_IA + 'firebase-app.js'), M = await import(SDK_IA + 'firebase-ai.js');
   const a = A.getApps().find(x => x.name === 'ia') || A.initializeApp(firebaseConfig, 'ia');
   try { const C = await import(SDK_IA + 'firebase-app-check.js'); C.initializeAppCheck(a, { provider: new C.ReCaptchaEnterpriseProvider(RECAPTCHA_KEY), isTokenAutoRefreshEnabled: true }); } catch (_) {}
-  IA = M.getGenerativeModel(M.getAI(a, { backend: new M.GoogleAIBackend() }), { model: 'gemini-2.5-flash', generationConfig: { responseMimeType: 'application/json', temperature: 0.3 } });
+  const ai = M.getAI(a, { backend: new M.GoogleAIBackend() });
+  IA = MODELOS_IA.map(n => M.getGenerativeModel(ai, { model: n, generationConfig: { responseMimeType: 'application/json', temperature: 0.3 } }));
   return IA;
 }
 async function pedirIA(prompt, b64, mime) {
-  const m = await modeloIA();
-  const r = await m.generateContent([prompt, { inlineData: { data: b64, mimeType: mime } }]);
+  const ms = await modeloIA(); let r, ult;
+  for (const m of ms) {
+    try { r = await Promise.race([m.generateContent([prompt, { inlineData: { data: b64, mimeType: mime } }]), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 45000))]); break; }
+    catch (e) { ult = e; if (!/\b(404|429|500|503)\b|demand|overloaded|unavailable|timeout|no longer/i.test(String(e && e.message || e))) throw e; }
+  }
+  if (!r) throw ult;
   let t = r.response.text().trim().replace(/^```(json)?/i, '').replace(/```$/, '').trim();
   return JSON.parse(t);
 }
@@ -693,6 +699,7 @@ function errIA(e) {
   const m = String(e && e.message || e);
   if (/permission|403|not enabled|has not been used|API_NOT|firebasevertexai|SERVICE_DISABLED/i.test(m)) return 'La IA todavía no está activada en Firebase.';
   if (/429|quota|RESOURCE_EXHAUSTED/i.test(m)) return 'Se llegó al límite gratis de la IA por hoy. Probá más tarde.';
+  if (/500|503|demand|overloaded|timeout/i.test(m)) return 'La IA está muy ocupada ahora. Probá de nuevo en un rato.';
   if (/JSON/i.test(m)) return 'La IA respondió algo raro. Probá de nuevo.';
   return 'No se pudo (' + m.slice(0, 120) + ').';
 }
