@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612021430';
+import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612022043';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -350,7 +350,6 @@ const ACC = {
       for (const id of ids) { say('Leyendo equipos y services (' + (++k) + ' de ' + ids.length + ')', Math.round((hechos + k - 1) / total * 100)); const sn = await getDocs(collection(db, 'equipos', id, 'services')); sn.docs.forEach(d => { out.services['equipos/' + id + '/services/' + d.id] = d.data(); n++; }); }
       say('Armando el archivo', 99);
       const fn = 'respaldo-completo-' + hoyISO() + '.json', blob = new Blob([JSON.stringify(out)], { type: 'application/json' }), file = new File([blob], fn, { type: 'application/json' });
-      await setDoc(doc(db, 'config', 'respaldo_completo'), { tipo: 'respaldo', fecha: hoyISO(), ts: Date.now(), documentos: n, por: S.tec.nombre });
       window.__resp = { blob, file, fn, n };
       const est = $('respEst'); if (est) est.innerHTML = '<p>Listo: ' + n + ' registros (' + Math.round(blob.size / 1024) + ' KB). Guardá el archivo:</p><button class="prim" data-acc="respaldoGuardar">Guardar / compartir archivo</button>';
     } catch (e) { say('Se cortó: ' + (e && e.message || e)); }
@@ -359,6 +358,7 @@ const ACC = {
   respQuitar: () => { const d = new Date(Date.now() - 3 * 3600000 + 7 * 86400000).toISOString().slice(0, 10); setDoc(doc(db, 'config', 'respaldo_completo'), { ocultoHasta: d }, { merge: true }); },
   respaldoGuardar: async () => {
     const r = window.__resp; if (!r) return;
+    setDoc(doc(db, 'config', 'respaldo_completo'), { tipo: 'respaldo', fecha: hoyISO(), ts: Date.now(), documentos: r.n, por: S.tec.nombre }).catch(() => {});
     try { if (navigator.canShare && navigator.canShare({ files: [r.file] })) { await navigator.share({ files: [r.file], title: r.fn }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(r.blob); a.download = r.fn; document.body.appendChild(a); a.click(); a.remove();
   },
@@ -370,13 +370,13 @@ const ACC = {
   presGuardar: () => { presGuardar(); history.back(); },
   presVer: () => { presGuardar(); mostrarPresupuesto(S.p.pres); },
   presWA: () => {
-    const p = S.p.pres; if (!p.enviado) p.enviado = Date.now(); presGuardar();
+    const p = S.p.pres; if (!p.enviado && !presValido(p)) return; if (!p.enviado) p.enviado = Date.now(); presGuardar();
     const txt = 'Hola ' + primerNombre(p.cliente.nombre) + ', te paso el presupuesto ' + p.numero + ' de Service Hogar Belgrano.\nLo ves completo y podés aceptarlo o avisarme que lo estás pensando desde acá (también lo podés bajar en PDF):\n' + PRES_URL + p.id;
     const tel = limpiarTel(p.cliente.tel);
     if (tel) abrirWA(tel, txt); else if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else window.open(waLink('', txt), '_blank');
     pintar();
   },
-  presPDF: () => { const p = S.p.pres; if (!p.enviado) p.enviado = Date.now(); presGuardar(); mostrarPresupuesto(p, true); pintar(); },
+  presPDF: () => { const p = S.p.pres; if (!p.enviado && !presValido(p)) return; if (!p.enviado) p.enviado = Date.now(); presGuardar(); mostrarPresupuesto(p, true); pintar(); },
   presEstado: el => { const p = S.p.pres; p.estado = el.dataset.v; if (p.enviado && S.pub[p.id]) S.pub[p.id].estado = ['aceptado', 'pensando'].includes(p.estado) ? p.estado : 'pendiente'; if (p.enviado && S.pub[p.id]) setDoc(doc(db, 'presupuestos_pub', p.id), { estado: ['aceptado', 'pensando'].includes(p.estado) ? p.estado : 'pendiente' }, { merge: true }).catch(() => {}); pintar(); },
   presBorrar: el => { const id = el.dataset.id; if (!confirm('¿Borrar este presupuesto? No se puede deshacer.')) return; deleteDoc(doc(db, 'config', 'pres_' + id)); S.presup = S.presup.filter(x => x.id !== id); if (S.vista === 'presupuesto') history.back(); else pintar(); },
   presDup: el => { const p = S.presup.find(x => x.id === el.dataset.id); if (!p) return; const id = idSeguro(); const n = presNuevo(id); n.cliente = { nombre: '', tel: '', dir: '' }; n.items = JSON.parse(JSON.stringify(p.items)); n.notas = p.notas; ir('presupuesto', { pres: n, nuevo: true }); },
@@ -479,6 +479,12 @@ const ACC = {
     guardarForm(); const f = S.p.form, e = S.equipos.find(x => x.id === S.p.id), c = clienteDe(e);
     if (!f.fecha) return $('err').textContent = 'Indicá la fecha.';
     if (!f.equipo) return $('err').textContent = 'Elegí el equipo.';
+    if (!(f.items || []).length && !String(f.detalle || '').trim()) return $('err').textContent = 'Marcá al menos un trabajo o escribí el detalle.';
+    if (f.fecha > addDias(hoyISO(), 1)) return $('err').textContent = 'La fecha no puede ser futura.';
+    if (!(+f.garantia >= 0 && +f.garantia <= 3650)) return $('err').textContent = 'La garantía tiene que ser entre 0 y 3650 días.';
+    if (+f.cobro < 0) return $('err').textContent = 'El cobro no puede ser negativo.';
+    if (+f.cobro > 50000000) return $('err').textContent = 'El cobro parece demasiado grande. Revisalo.';
+    if (S.guardandoSvc) return; S.guardandoSvc = true; setTimeout(() => { S.guardandoSvc = false; }, 6000);
     const id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3), b = writeBatch(db), tec = f.tecnico;
     const svc = { fecha: f.fecha, tecnico: tec, tipo: f.equipo, items: (f.items || []).map(fnc), detalle: fnc(f.detalle || ''), motivo: fnc(f.motivo || ''), garantiaDias: +f.garantia || 0, resena: f.resena, mantenimiento: f.mant };
     if (f.fotos && f.fotos.length) svc.fotos = f.fotos.slice(0, 3);
@@ -547,8 +553,12 @@ document.addEventListener('click', ev => {
   const im = ev.target.closest && ev.target.closest('img[data-foto]'); if (im) { const o = document.createElement('div'); o.className = 'fgrande'; o.innerHTML = '<img src="' + im.src + '" alt=""><button type="button" class="fcerrar">✕ Cerrar</button>'; o.onclick = () => o.remove(); document.body.appendChild(o); return; }
   const nav = ev.target.closest('[data-nav]'); if (nav && S.tec) { S.q = ''; const v = nav.dataset.nav; if (v === 'nuevo') { pickEq = ''; ir('nuevoCliente'); } else ir(v); return; }
   const el = ev.target.closest('[data-acc]'); if (!el || el.closest('details')) return;
+  // evita doble toque (duplicados): ignora el mismo botón dentro de 900 ms
+  const firma = el.dataset.acc + '|' + (el.dataset.id || '') + '|' + (el.dataset.i || '') + '|' + (el.dataset.n || '') + '|' + (el.dataset.v || '');
+  if (firma === ultToque.f && Date.now() - ultToque.t < 900) return; ultToque = { f: firma, t: Date.now() };
   const f = ACC[el.dataset.acc]; if (f) f(el);
 });
+let ultToque = { f: '', t: 0 };
 document.addEventListener('input', ev => {
   if (ev.target.id === 'buscar') { S.q = ev.target.value; const pos = ev.target.selectionStart; dibujar(); const b = $('buscar'); if (b) { b.focus(); b.setSelectionRange(pos, pos); } }
 });
@@ -644,8 +654,14 @@ function presPublicar(p) {
   if (!S.pub[p.id]) pub.estado = 'pendiente';
   setDoc(doc(db, 'presupuestos_pub', p.id), pub, { merge: true }).catch(() => {});
 }
+function presValido(p) {
+  const m = !String(p.cliente.nombre || '').trim() ? 'Falta el nombre del cliente.' : !p.items.some(i => i.desc.trim()) && !String(p.texto || '').trim() ? 'Agregá al menos un trabajo.' : !(+p.precio > 0) ? 'El precio tiene que ser mayor a 0.' : +p.precio > 500000000 ? 'El precio parece demasiado grande. Revisalo.' : !(+p.validez >= 1 && +p.validez <= 365) ? 'La validez tiene que ser entre 1 y 365 días.' : '';
+  if (m) { S.msg = m; pintar(); window.scrollTo(0, 0); return false; }
+  return true;
+}
 function presGuardar() {
   const p = S.p.pres; if (!p) return;
+  if (!p.enviado) { p.items.forEach(i => { i.desc = fnc(i.desc); }); p.texto = fnc(p.texto); p.notas = fnc(p.notas); p.precio = Math.round(+p.precio || 0) || ''; }
   p.items = p.items.filter(i => i.desc.trim());
   if (!S.presup.some(x => x.id === p.id) && S.presup.some(x => x.numero === p.numero)) p.numero = sigNumero(p.numero.charAt(0));
   const limpio = { ...p, tipo: 'presupuesto' }; delete limpio.id;

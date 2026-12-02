@@ -153,3 +153,5 @@ label.fbt{display:inline-block;border:1.5px solid var(--color);color:var(--color
 .fgrande{flex-direction:column;gap:14px;padding:12px 12px calc(16px + env(safe-area-inset-bottom));box-sizing:border-box}.fgrande img{flex:1;min-height:0;object-fit:contain}.fcerrar{flex:none;margin:0;background:#fff;color:#111;border:0;border-radius:999px;padding:12px 28px;font-size:16px;font-weight:700;width:auto;cursor:pointer}
 
 #app .etq{margin:10px 0 4px}#app .etq button{width:100%}#app .etq p{margin:6px 0 0}
+
+#app,#comp,#pcard,.pres{overflow-wrap:anywhere}
