@@ -20,8 +20,8 @@ async function cargar(clave) {
   return { clave: k, e: e.data(), svcs: s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.fecha.localeCompare(a.fecha)) };
 }
 
-function vLogin(msg) {
-  $('app').innerHTML = '<div class="card"><h2>Ingresá tu clave</h2><small>Está escrita en el sticker.</small><label>Clave</label><input id="cl" placeholder="Ej: M7K-4X9" autocomplete="off" autocapitalize="characters"><button id="ver">Ver ficha</button><p class="err">' + esc(msg || '') + '</p></div>' + misEquipos(true);
+function vLogin(msg, pre) {
+  $('app').innerHTML = '<div class="card"><h2>Ingresá tu clave</h2><small>Está escrita en el sticker.</small><label>Clave</label><input id="cl" placeholder="Ej: M7K-4X9" autocomplete="off" autocapitalize="characters" value="' + esc(pre ? fmtClave(pre) : '') + '"><button id="ver">' + (pre ? 'Reintentar' : 'Ver ficha') + '</button><p class="err">' + esc(msg || '') + '</p></div>' + misEquipos(true);
   $('ver').onclick = () => abrir($('cl').value, true);
   $('cl').onkeydown = ev => { if (ev.key === 'Enter') $('ver').click(); };
 }
@@ -46,7 +46,7 @@ async function abrir(clave, recordar) {
     acerto();
     if (recordar) { const l = guardadas(); if (!l.includes(f.clave)) { l.push(f.clave); guardar(l); } }
     actual = f; todos = false; history.replaceState(null, '', location.pathname); vFicha();
-  } catch (e) { vLogin(e.message); }
+  } catch (e) { vLogin('No se pudo cargar la ficha (' + e.message + '). Tocá Reintentar.', normClave(clave)); }
 }
 
 function fnc(t) { return String(t || '').replace(/\bandando\b/gi, m => m[0] === 'A' ? 'Funcionando' : 'funcionando'); }
