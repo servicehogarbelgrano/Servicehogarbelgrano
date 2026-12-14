@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612031152';
+import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612141243';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -368,7 +368,7 @@ const ACC = {
   presRegen: () => { const p = S.p.pres; p.textoEditado = false; presRedactar(p); pintar(); },
   presACliente: () => { const p = S.p.pres, tel = limpiarTel(p.cliente.tel), ex = tel && S.clientes.find(c => c.telefono === tel); pickEq = ''; if (ex) ir('nuevoCliente', { cliente: ex }); else ir('nuevoCliente', { pre: { nombre: p.cliente.nombre, tel: p.cliente.tel, dir: p.cliente.dir } }); },
   presGuardar: () => { presGuardar(); history.back(); },
-  presVer: () => { presGuardar(); mostrarPresupuesto(S.p.pres); },
+  presVer: () => { presGuardar(); mostrarPresupuesto(S.p.pres, 'ver'); },
   presWA: () => {
     const p = S.p.pres; if (!p.enviado && !presValido(p)) return; if (!p.enviado) p.enviado = Date.now(); presGuardar();
     const txt = 'Hola ' + primerNombre(p.cliente.nombre) + ', te paso el presupuesto ' + p.numero + ' de Service Hogar Belgrano.\nLo ves completo y podés aceptarlo o avisarme que lo estás pensando desde acá (también lo podés bajar en PDF):\n' + PRES_URL + p.id;
@@ -655,13 +655,13 @@ function presPublicar(p) {
   setDoc(doc(db, 'presupuestos_pub', p.id), pub, { merge: true }).catch(() => {});
 }
 function presValido(p) {
-  const m = !String(p.cliente.nombre || '').trim() ? 'Falta el nombre del cliente.' : !p.items.some(i => i.desc.trim()) && !String(p.texto || '').trim() ? 'Agregá al menos un trabajo.' : !(+p.precio > 0) ? 'El precio tiene que ser mayor a 0.' : +p.precio > 500000000 ? 'El precio parece demasiado grande. Revisalo.' : !(+p.validez >= 1 && +p.validez <= 365) ? 'La validez tiene que ser entre 1 y 365 días.' : '';
+  const m = !String(p.cliente.nombre || '').trim() ? 'Falta el nombre del cliente.' : !p.items.some(i => i.desc.trim()) && !String(p.texto || '').trim() ? 'Agregá al menos un trabajo.' : (String(p.precio === undefined || p.precio === null ? '' : p.precio).trim() === '' || isNaN(+p.precio) || +p.precio < 0) ? 'Poné el precio. Si no tiene costo (por ejemplo, para una aseguradora), escribí 0.' : +p.precio > 500000000 ? 'El precio parece demasiado grande. Revisalo.' : !(+p.validez >= 1 && +p.validez <= 365) ? 'La validez tiene que ser entre 1 y 365 días.' : '';
   if (m) { S.msg = m; pintar(); window.scrollTo(0, 0); return false; }
   return true;
 }
 function presGuardar() {
   const p = S.p.pres; if (!p) return;
-  if (!p.enviado) { p.items.forEach(i => { i.desc = fnc(i.desc); }); p.texto = fnc(p.texto); p.notas = fnc(p.notas); p.precio = Math.round(+p.precio || 0) || ''; }
+  if (!p.enviado) { p.items.forEach(i => { i.desc = fnc(i.desc); }); p.texto = fnc(p.texto); p.notas = fnc(p.notas); p.precio = String(p.precio === undefined || p.precio === null ? '' : p.precio).trim() === '' ? '' : Math.round(+p.precio || 0); }
   p.items = p.items.filter(i => i.desc.trim());
   if (!S.presup.some(x => x.id === p.id) && S.presup.some(x => x.numero === p.numero)) p.numero = sigNumero(p.numero.charAt(0));
   const limpio = { ...p, tipo: 'presupuesto' }; delete limpio.id;
@@ -809,27 +809,27 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'cobro') { const c = $('cfmt'); if (c) c.textContent = +ev.target.value ? $$(ev.target.value) : ''; return; }
   const el = ev.target, p = S.p && S.p.pres; if (!p || p.enviado || S.vista !== 'presupuesto') return;
   if (el.dataset.pf) { p.items[+el.dataset.i].desc = el.value; presRedactar(p); }
-  else if (el.dataset.pt) { const k = el.dataset.pt; if (['nombre', 'tel', 'dir'].includes(k)) p.cliente[k] = el.value; else { p[k] = el.value; if (k === 'texto') p.textoEditado = true; if (k === 'precio') { const f = $('pfmt'); if (f) f.textContent = +el.value ? $$(el.value) : ''; } } }
+  else if (el.dataset.pt) { const k = el.dataset.pt; if (['nombre', 'tel', 'dir'].includes(k)) p.cliente[k] = el.value; else { p[k] = el.value; if (k === 'texto') p.textoEditado = true; if (k === 'precio') { const f = $('pfmt'); if (f) f.textContent = el.value !== '' && +el.value === 0 ? 'Sin cargo' : +el.value ? $$(el.value) : ''; } } }
 });
 function mostrarPresupuesto(p, conPdf) {
   const hasta = addDias(p.fecha, +p.validez || 0);
   const lis = s => { const l = p.items.filter(i => i.sec === s && i.desc.trim()); return l.length ? l.map(i => '<li>' + esc(i.desc) + '</li>').join('') : ''; };
   const old = document.getElementById('comp'); if (old) old.remove();
   const d = document.createElement('div'); d.id = 'comp'; d.className = 'pres';
-  d.innerHTML = '<div class="barra">' + (conPdf ? '<button id="cwa" disabled>Preparando PDF…</button>' : '<button id="cimp">Imprimir o guardar PDF</button>') + (conPdf ? '<button class="sec" id="clk">Mandar solo el link</button>' : '') + '<button class="sec" id="ccer">Cerrar</button></div>' +
+  d.innerHTML = '<div class="barra">' + (conPdf ? '<button id="cwa" disabled>Preparando PDF…</button>' : '<button id="cimp">Imprimir o guardar PDF</button>') + (conPdf && conPdf !== 'ver' ? '<button class="sec" id="clk">Mandar solo el link</button>' : '') + '<button class="sec" id="ccer">Cerrar</button></div>' +
     '<div class="pb"><div class="pbh"><img src="' + NEGOCIO.logo + '" alt="" onerror="this.remove()"><div><b>' + NEGOCIO.nombre + '</b><span>Servicio técnico de electrodomésticos y aires acondicionados</span></div></div><div class="pbt"><h1>PRESUPUESTO</h1><span>N° ' + esc(p.numero) + '</span></div></div>' +
     '<div class="pdatos"><div><small>Cliente</small><b>' + esc(p.cliente.nombre || '—') + '</b>' + (p.cliente.tel ? '<span>' + esc(verTel(limpiarTel(p.cliente.tel) || p.cliente.tel)) + '</span>' : '') + (p.cliente.dir ? '<span>' + esc(p.cliente.dir) + '</span>' : '') + '</div><div class="der"><small>Fecha</small><b>' + fechaCorta(p.fecha) + '</b><small>Válido hasta</small><b>' + fechaCorta(hasta) + '</b></div></div>' +
     '<div class="pdet"><h3>Detalle</h3>' + (p.texto ? p.texto.split('\n').filter(x => x.trim()).map(x => '<p>' + esc(x) + '</p>').join('') : '') + (lis('mat') ? (p.eq && p.eq !== 'aire' ? '<h4>Repuestos incluidos</h4>' : '<h4>Materiales incluidos</h4>') + '<ul>' + lis('mat') + '</ul>' : '') + '</div>' +
-    '<div class="ptot"><div class="tt"><span>PRECIO TOTAL</span><span>' + $$(p.precio) + '</span></div></div>' +
+    '<div class="ptot"><div class="tt"><span>PRECIO TOTAL</span><span>' + (String(p.precio === undefined || p.precio === null ? '' : p.precio).trim() !== '' && +p.precio === 0 ? 'SIN CARGO' : $$(p.precio)) + '</span></div></div>' +
     '<div class="pnotas"><b>Condiciones</b><p>' + esc(p.notas || '') + '</p><p>Presupuesto válido por ' + (+p.validez || 0) + ' días, hasta el ' + fechaCorta(hasta) + '.</p></div>' +
     '<div class="pie2"><span>' + esc(NEGOCIO.direccion) + '</span><span>WhatsApp: Mauricio 11 6571-1314 · Bruno 11 6748-9192</span><span>' + NEGOCIO.web + ' · ' + NEGOCIO.instagram + '</span><em>Este documento es un presupuesto y no es una factura.</em></div>';
   document.body.appendChild(d); document.body.classList.add('vcomp'); window.scrollTo(0, 0);
   document.getElementById('ccer').onclick = () => { d.remove(); document.body.classList.remove('vcomp'); };
-  if (conPdf) { const lk = document.getElementById('clk'), t2 = 'Hola ' + primerNombre(p.cliente.nombre) + ', este es el link de tu presupuesto ' + p.numero + ': ' + PRES_URL + p.id + '\nDesde ahí podés aceptarlo o avisarme que lo estás pensando.'; if (lk) lk.onclick = () => { const tel = limpiarTel(p.cliente.tel); if (tel) abrirWA(tel, t2); else if (navigator.share) navigator.share({ text: t2 }).catch(() => {}); else window.open(waLink('', t2), '_blank'); }; presPdfListo(p); }
+  if (conPdf) { const lk = document.getElementById('clk'), t2 = 'Hola ' + primerNombre(p.cliente.nombre) + ', este es el link de tu presupuesto ' + p.numero + ': ' + PRES_URL + p.id + '\nDesde ahí podés aceptarlo o avisarme que lo estás pensando.'; if (lk) lk.onclick = () => { const tel = limpiarTel(p.cliente.tel); if (tel) abrirWA(tel, t2); else if (navigator.share) navigator.share({ text: t2 }).catch(() => {}); else window.open(waLink('', t2), '_blank'); }; presPdfListo(p, conPdf === 'ver'); }
   else document.getElementById('cimp').onclick = () => window.print();
 }
 function cargarJs(src) { return new Promise((ok, ko) => { if (document.querySelector('script[data-lib="' + src + '"]')) return ok(); const t = document.createElement('script'); t.src = src; t.dataset.lib = src; t.onload = ok; t.onerror = () => ko(new Error('lib')); document.head.appendChild(t); }); }
-async function presPdfListo(p) {
+async function presPdfListo(p, solo) {
   const b = document.getElementById('cwa');
   try {
     await cargarJs('vendor/html2canvas.min.js?v=1'); await cargarJs('vendor/jspdf.umd.min.js?v=1');
@@ -839,8 +839,11 @@ async function presPdfListo(p) {
     const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); const W = 210, H = 297; let w = W, h = cv.height * W / cv.width; if (h > H) { w = W * H / h; h = H; }
     pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', (W - w) / 2, 0, w, h);
     const f = new File([pdf.output('blob')], 'Presupuesto-' + p.numero + '.pdf', { type: 'application/pdf' });
-    b.disabled = false; b.textContent = 'Compartir PDF por WhatsApp';
-    b.onclick = () => {
+    b.disabled = false; b.textContent = solo ? 'Guardar o enviar PDF' : 'Compartir PDF por WhatsApp';
+    b.onclick = solo ? () => {
+      if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: 'Presupuesto ' + p.numero }).catch(() => {});
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); }
+    } : () => {
       const txt = 'Hola ' + primerNombre(p.cliente.nombre) + ', te paso el presupuesto ' + p.numero + ' de Service Hogar Belgrano.\nPodés verlo y responder desde acá: ' + PRES_URL + p.id;
       if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: 'Presupuesto ' + p.numero, text: txt }).catch(() => {});
       else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); const tel = limpiarTel(p.cliente.tel); if (tel) abrirWA(tel, txt + ' (te adjunto el PDF)'); }
