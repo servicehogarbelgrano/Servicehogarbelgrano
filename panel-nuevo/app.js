@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612142355';
+import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612151452';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -99,9 +99,9 @@ let pend = 0;
 function pintar() { if (pend) return; pend = requestAnimationFrame(() => { pend = 0; dibujar(); }); }
 function dibujar() {
   if (!S.tec) return;
-  document.querySelectorAll('#nav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === (['cliente', 'nuevoCliente', 'clientes'].includes(S.vista) ? 'clientes' : ['equipo', 'equipos', 'nuevoService', 'clave'].includes(S.vista) ? (S.vista === 'equipos' ? 'inicio' : 'clientes') : S.vista === 'presupuesto' ? 'presupuestos' : S.vista === 'pendEdit' ? 'pendientes' : S.vista)));
+  document.querySelectorAll('#nav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === (['cliente', 'compConjunto', 'nuevoCliente', 'clientes'].includes(S.vista) ? 'clientes' : ['equipo', 'equipos', 'nuevoService', 'clave'].includes(S.vista) ? (S.vista === 'equipos' ? 'inicio' : 'clientes') : S.vista === 'presupuesto' ? 'presupuestos' : S.vista === 'pendEdit' ? 'pendientes' : S.vista)));
   $('off').hidden = navigator.onLine;
-  const V = { inicio: vInicio, clientes: vClientes, cliente: vCliente, nuevoCliente: vNuevoCliente, equipo: vEquipo, nuevoService: vNuevoService, clave: vClave, mant: vMant, cobros: vCobros, presupuestos: vPresupuestos, presupuesto: vPresupuesto, pendientes: vPendientes, pendEdit: vPendEdit, stickers: vStickers, enviados: vEnviados, equipos: vEquipos, config: vConfig, info: vInfo };
+  const V = { inicio: vInicio, clientes: vClientes, cliente: vCliente, compConjunto: vCompConjunto, nuevoCliente: vNuevoCliente, equipo: vEquipo, nuevoService: vNuevoService, clave: vClave, mant: vMant, cobros: vCobros, presupuestos: vPresupuestos, presupuesto: vPresupuesto, pendientes: vPendientes, pendEdit: vPendEdit, stickers: vStickers, enviados: vEnviados, equipos: vEquipos, config: vConfig, info: vInfo };
   $('app').innerHTML = (S.msg ? '<div class="aviso">' + esc(S.msg) + '</div>' : '') + (V[S.vista] || vInicio)();
   if (S.vista === 'nuevoService') actualizarDetalle();
 }
@@ -178,7 +178,7 @@ function vCliente() {
   const c = S.clientes.find(x => x.id === S.p.id); if (!c) return '<p class="vacio">Cliente no encontrado.</p>';
   const eqs = equiposDe(c.id);
   return '<div class="top"><h1>' + esc(c.nombre) + '</h1></div><div class="card"><label>Nombre</label><input id="c_nombre" value="' + esc(c.nombre) + '"><label>Teléfono</label><input id="c_tel" type="tel" value="' + esc(verTel(c.telefono)) + '"><label>Dirección</label><div style="display:flex;gap:8px;align-items:center"><input id="c_dir" style="flex:1" value="' + esc(c.direccion) + '">' + mapaBtn(c.direccion) + '</div><p class="err" id="err"></p><button class="prim" data-acc="guardarCliente" data-id="' + c.id + '">Guardar datos</button></div>' +
-    '<div class="card"><h2>Equipos</h2>' + (eqs.length ? eqs.map(e => '<div class="fila clic" data-acc="abrirEquipo" data-id="' + e.id + '"><div><b>' + esc((EQ[e.tipo] || EQ.otro).nombre) + ' ' + esc(e.marca) + '</b>' + (e.baja ? ' <span class="chip">Dado de baja</span>' : '') + '<br><small>Clave ' + fmtClave(e.id) + (e.ultimaFecha ? ' · último service ' + fechaCorta(e.ultimaFecha) + ' (' + esc(e.ultimoTecnico) + ')' : '') + '</small></div><span>›</span></div>').join('') : '<p class="vacio">Sin equipos.</p>') + '<button class="sec" data-acc="irAgregarEquipo" data-id="' + c.id + '">+ Agregar otro equipo</button></div><button class="sec chico" data-acc="borrarCliente" data-id="' + c.id + '">Borrar cliente</button>';
+    '<div class="card"><h2>Equipos</h2>' + (eqs.length ? eqs.map(e => '<div class="fila clic" data-acc="abrirEquipo" data-id="' + e.id + '"><div><b>' + esc((EQ[e.tipo] || EQ.otro).nombre) + ' ' + esc(e.marca) + '</b>' + (e.baja ? ' <span class="chip">Dado de baja</span>' : '') + '<br><small>Clave ' + fmtClave(e.id) + (e.ultimaFecha ? ' · último service ' + fechaCorta(e.ultimaFecha) + ' (' + esc(e.ultimoTecnico) + ')' : '') + '</small></div><span>›</span></div>').join('') : '<p class="vacio">Sin equipos.</p>') + '<button class="sec" data-acc="irAgregarEquipo" data-id="' + c.id + '">+ Agregar otro equipo</button></div>' + (eqs.length ? '<div class="card"><h2>Comprobante</h2><p><small>Para juntar varios services (de distintos equipos) en un solo comprobante.</small></p><button class="sec" data-acc="cjAbrir" data-id="' + c.id + '">Comprobante de varios services</button></div>' : '') + '<button class="sec chico" data-acc="borrarCliente" data-id="' + c.id + '">Borrar cliente</button>';
 }
 
 async function cargarSvcs(clave) {
@@ -201,7 +201,7 @@ function vEquipo() {
     '<button class="prim grande" data-acc="nuevoService" data-id="' + e.id + '">+ Nuevo service</button>' +
     '<div class="card"><button class="sec" data-acc="enviarFicha" data-id="' + e.id + '">Enviar clave / ficha por WhatsApp</button></div>' +
     '<div class="card"><h2>Mantenimiento</h2><div class="botones">' + ['ninguno', 'seguimiento', 'mantenimiento'].map(t => '<button data-acc="setMant" data-id="' + e.id + '" data-v="' + t + '" class="' + (m.tipo === t ? 'sel' : '') + '">' + t[0].toUpperCase() + t.slice(1) + '</button>').join('') + '</div>' + (m.fecha ? '<small>Próximo aviso: ' + fechaCorta(m.fecha) + '</small>' : '') + '</div>' +
-    '<div class="card"><h2>Historial</h2>' + (S.svcs.length ? S.svcs.map(s => '<div class="svc"><b>' + fechaCorta(s.fecha) + '</b> · ' + esc(s.tecnico) + '<br>' + (s.items && s.items.length ? '<small>Ítems: ' + esc(fnc(s.items.join(', '))) + '</small><br>' : '') + esc(fnc(s.detalle) || '') + (s.motivo ? '<br><small>Motivo: ' + esc(s.motivo) + '</small>' : '') + fotosHTML(s.fotos) + (S.cobrosEq[s.id] ? '<br><small class="priv">Cobrado $' + S.cobrosEq[s.id].monto + (S.cobrosEq[s.id].nota ? ' · ' + esc(S.cobrosEq[s.id].nota) : '') + ' (solo técnicos)</small>' : '<br><button class="sec chico" data-acc="anotarCobro" data-id="' + s.id + '" data-clave="' + e.id + '">Anotar cobro</button>') + '<br><button class="sec chico gris" data-acc="comprobante" data-id="' + s.id + '" data-precio="0">Comprobante</button> <button class="sec chico gris" data-acc="comprobante" data-id="' + s.id + '" data-precio="1">Comprobante con precio</button><br><small>Garantía ' + s.garantiaDias + ' días (vence ' + fechaCorta(addDias(s.fecha, +s.garantiaDias || 0)) + ')</small></div>').join('') : '<p class="vacio">Todavía no hay services.</p>') + '</div>' +
+    '<div class="card"><h2>Historial</h2>' + (S.svcs.length ? S.svcs.map(s => '<div class="svc"><b>' + fechaCorta(s.fecha) + '</b> · ' + esc(s.tecnico) + '<br>' + (s.items && s.items.length ? '<small>Ítems: ' + esc(fnc(s.items.join(', '))) + '</small><br>' : '') + esc(fnc(s.detalle) || '') + (s.motivo ? '<br><small>Motivo: ' + esc(s.motivo) + '</small>' : '') + fotosHTML(s.fotos) + (S.cobrosEq[s.id] ? '<br><small class="priv">Cobrado $' + S.cobrosEq[s.id].monto + (S.cobrosEq[s.id].nota ? ' · ' + esc(S.cobrosEq[s.id].nota) : '') + ' (solo técnicos)</small>' : '<br><button class="sec chico" data-acc="anotarCobro" data-id="' + s.id + '" data-clave="' + e.id + '">Anotar cobro</button>') + '<br><button class="sec chico gris" data-acc="comprobante" data-id="' + s.id + '" data-precio="0">Comprobante</button> <button class="sec chico gris" data-acc="comprobante" data-id="' + s.id + '" data-precio="1">Comprobante con precio</button><br><small>Garantía ' + s.garantiaDias + ' días (vence ' + fechaCorta(addDias(s.fecha, +s.garantiaDias || 0)) + ')</small></div>').join('') : '<p class="vacio">Todavía no hay services.</p>') + (equiposDe(e.clienteId).length > 1 ? '<button class="sec chico" data-acc="cjAbrir" data-id="' + e.clienteId + '">Comprobante junto con otros equipos de este cliente</button>' : '') + '</div>' +
     (!e.baja ? '<button class="sec chico" data-acc="baja" data-id="' + e.id + '">Dar de baja el equipo</button> ' : '') + '<button class="sec chico" data-acc="borrarEquipo" data-id="' + e.id + '">Borrar equipo</button>';
 }
 
@@ -381,6 +381,31 @@ const ACC = {
   presEstado: el => { const p = S.p.pres; p.estado = el.dataset.v; if (p.enviado && S.pub[p.id]) S.pub[p.id].estado = ['aceptado', 'pensando'].includes(p.estado) ? p.estado : 'pendiente'; if (p.enviado && S.pub[p.id]) setDoc(doc(db, 'presupuestos_pub', p.id), { estado: ['aceptado', 'pensando'].includes(p.estado) ? p.estado : 'pendiente' }, { merge: true }).catch(() => {}); pintar(); },
   presBorrar: el => { const id = el.dataset.id; if (!confirm('¿Borrar este presupuesto? No se puede deshacer.')) return; deleteDoc(doc(db, 'config', 'pres_' + id)); S.presup = S.presup.filter(x => x.id !== id); if (S.vista === 'presupuesto') history.back(); else pintar(); },
   presDup: el => { const p = S.presup.find(x => x.id === el.dataset.id); if (!p) return; const id = idSeguro(); const n = presNuevo(id); n.cliente = { nombre: '', tel: '', dir: '' }; n.items = JSON.parse(JSON.stringify(p.items)); n.notas = p.notas; ir('presupuesto', { pres: n, nuevo: true }); },
+  cjAbrir: async el => {
+    const c = S.clientes.find(x => x.id === el.dataset.id); if (!c) return;
+    S.cj = { cid: c.id, items: [], sel: {}, montos: {}, cargando: true };
+    ir('compConjunto', { id: c.id });
+    const J = S.cj, items = [];
+    try {
+      for (const e of equiposDe(c.id)) {
+        const sv = await getDocs(collection(db, 'equipos', e.id, 'services'));
+        const cb = {}; try { const q = await getDocs(query(collection(db, 'cobros'), where('clave', '==', e.id))); q.docs.forEach(d => cb[d.id] = d.data()); } catch (_) {}
+        sv.docs.forEach(d => items.push({ e, s: { id: d.id, ...d.data() }, cobro: cb[d.id] || null }));
+      }
+      items.sort((a, b) => String(b.s.fecha).localeCompare(String(a.s.fecha)));
+      J.items = items;
+    } catch (er) { S.msg = 'No se pudieron leer los services: ' + (er.code || er.message); }
+    J.cargando = false; pintar();
+  },
+  cjTog: el => { if (!S.cj) return; S.cj.sel[el.dataset.id] = !S.cj.sel[el.dataset.id]; pintar(); },
+  cjVer: el => {
+    const J = S.cj, c = J && S.clientes.find(x => x.id === J.cid); if (!c) return;
+    const conPrecio = el.dataset.v === '1', sel = J.items.filter(i => J.sel[i.s.id]).sort((a, b) => String(a.s.fecha).localeCompare(String(b.s.fecha)));
+    if (!sel.length) { S.msg = 'Tildá al menos un service.'; pintar(); window.scrollTo(0, 0); return; }
+    if (conPrecio) { const f = sel.find(i => !cjMonto(i)); if (f) { S.msg = 'Falta el importe de ' + (EQ[f.e.tipo] || EQ.otro).nombre + '.'; pintar(); window.scrollTo(0, 0); return; } }
+    S.msg = '';
+    mostrarComprobanteMulti(c, sel.map(i => ({ e: i.e, s: i.s, monto: conPrecio ? cjMonto(i) : 0 })), conPrecio);
+  },
   comprobante: el => {
     const e = S.equipos.find(x => x.id === S.p.id), s = S.svcs.find(x => x.id === el.dataset.id); if (!e || !s) return;
     let monto = null;
@@ -561,11 +586,50 @@ document.addEventListener('click', ev => {
 });
 let ultToque = { f: '', t: 0 };
 document.addEventListener('input', ev => {
+  const cjm = ev.target.dataset && ev.target.dataset.cjm;
+  if (cjm && S.cj) { S.cj.montos[cjm] = ev.target.value; const t = $('cjtot'); if (t) t.textContent = '$ ' + S.cj.items.filter(i => S.cj.sel[i.s.id]).reduce((a, i) => a + cjMonto(i), 0).toLocaleString('es-AR'); return; }
   if (ev.target.id === 'buscar') { S.q = ev.target.value; const pos = ev.target.selectionStart; dibujar(); const b = $('buscar'); if (b) { b.focus(); b.setSelectionRange(pos, pos); } }
 });
 document.addEventListener('change', ev => { const k = ev.target.dataset && ev.target.dataset.cfg; if (k) guardarCfg({ [k]: +ev.target.value || 0 }); });
 if ('serviceWorker' in navigator) { /* sin service worker por ahora: Firestore ya guarda los datos en el celu */ }
 
+const parseMonto = v => { let t = String(v == null ? '' : v).replace(/[^\d.,]/g, ''); if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ''); else t = t.replace(',', '.'); const n = +t; return n > 0 ? n : 0; };
+function cjMonto(i) { const J = S.cj; return J.montos[i.s.id] != null ? parseMonto(J.montos[i.s.id]) : (i.cobro ? +i.cobro.monto || 0 : 0); }
+function vCompConjunto() {
+  const c = S.clientes.find(x => x.id === S.p.id), J = S.cj;
+  if (!c || !J || J.cid !== c.id) return '<div class="top"><h1>Comprobante</h1></div><p class="vacio">Volvé a la ficha del cliente y tocá de nuevo.</p>';
+  const sel = J.items.filter(i => J.sel[i.s.id]), total = sel.reduce((a, i) => a + cjMonto(i), 0);
+  const fila = i => {
+    const on = !!J.sel[i.s.id], eq = EQ[i.e.tipo] || EQ.otro, det = fnc((i.s.items && i.s.items.length ? i.s.items.join(', ') + '. ' : '') + (i.s.detalle || ''));
+    return '<div class="fila clic" data-acc="cjTog" data-id="' + esc(i.s.id) + '"><div><b>' + (on ? '☑' : '☐') + ' ' + esc((eq.nombre + ' ' + (i.e.marca || '')).trim()) + '</b><br><small>' + fechaCorta(i.s.fecha) + ' · ' + esc(i.s.tecnico) + (det ? ' · ' + esc(det.slice(0, 90)) : '') + '</small></div></div>' +
+      (on ? '<div style="padding:0 0 10px 4px"><label>Importe de este service ($, solo si lleva precio)</label><input type="text" inputmode="decimal" autocomplete="off" data-cjm="' + esc(i.s.id) + '" value="' + esc(J.montos[i.s.id] != null ? J.montos[i.s.id] : (i.cobro ? i.cobro.monto : '')) + '"></div>' : '');
+  };
+  return '<div class="top"><h1>Comprobante conjunto</h1><small>' + esc(c.nombre) + '</small></div><div class="card"><p>Tildá los services que van juntos en el mismo comprobante.</p>' +
+    (J.cargando ? '<p class="vacio">Buscando los services…</p>' : J.items.length ? J.items.map(fila).join('') : '<p class="vacio">Este cliente todavía no tiene services cargados.</p>') + '</div>' +
+    (sel.length ? '<div class="card"><p>' + sel.length + ' service' + (sel.length > 1 ? 's' : '') + ' · total <b id="cjtot">$ ' + total.toLocaleString('es-AR') + '</b></p><button class="prim" data-acc="cjVer" data-v="1">Ver comprobante con precio</button><button class="sec" data-acc="cjVer" data-v="0">Ver comprobante sin precio</button></div>' : '');
+}
+function mostrarComprobanteMulti(c, lista, conPrecio) {
+  const fila = (k, x) => x ? '<tr><th>' + k + '</th><td>' + esc(x) + '</td></tr>' : '';
+  const qrDe = clave => { try { const q = qrcode(0, 'M'); q.addData(FICHA_URL + '#' + normClave(clave)); q.make(); return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); } catch (_) { return ''; } };
+  const total = lista.reduce((a, i) => a + (i.monto || 0), 0), dias = [...new Set(lista.map(i => +i.s.garantiaDias || 0))];
+  const gar = dias.length === 1 ? GARANTIA_TEXTO.replace('{dias}', dias[0]) : GARANTIA_TEXTO.replace('durante {dias} días desde la fecha', 'durante el plazo indicado en cada servicio, desde la fecha de cada uno');
+  const bloques = lista.map((i, n) => {
+    const eq = EQ[i.e.tipo] || EQ.otro, v = addDias(i.s.fecha, +i.s.garantiaDias || 0);
+    return '<h3>Servicio ' + (n + 1) + ' de ' + lista.length + ' · ' + esc(eq.nombre) + '</h3><table>' + fila('Fecha', fechaCorta(i.s.fecha)) + fila('Equipo', (eq.nombre + ' ' + (i.e.marca || '') + ' ' + (i.e.modelo || '')).trim()) + fila('Clave del equipo', fmtClave(i.e.id)) + fila('Técnico', i.s.tecnico) + fila('Trabajo realizado', fnc((i.s.items && i.s.items.length ? i.s.items.join(', ') + '. ' : '') + (i.s.detalle || ''))) + fila('Motivo / falla', i.s.motivo) + (conPrecio ? fila('Importe', '$ ' + Math.round(i.monto).toLocaleString('es-AR')) : '') + fila('Garantía', i.s.garantiaDias + ' días, vence el ' + fechaCorta(v)) + '</table>';
+  }).join('');
+  const old = document.getElementById('comp'); if (old) old.remove();
+  const d = document.createElement('div'); d.id = 'comp';
+  d.innerHTML = '<div class="barra"><button id="cpdf" disabled>Preparando PDF…</button><button class="sec" id="cimp">Imprimir</button><button class="sec" id="ccer">Cerrar</button></div>' +
+    '<div class="ch"><img src="' + NEGOCIO.logo + '" alt="" onerror="this.remove()"><div><h1>' + NEGOCIO.nombre + '</h1><p>' + esc(NEGOCIO.direccion) + '<br>WhatsApp: Mauricio 11 6571-1314 · Bruno 11 6748-9192<br>' + NEGOCIO.web + ' · ' + NEGOCIO.instagram + '</p></div></div>' +
+    '<h2>Comprobante de service</h2><table>' + fila('Cliente', c.nombre) + '</table>' + bloques +
+    (conPrecio ? '<table style="margin-top:10px">' + fila('Total', '$ ' + Math.round(total).toLocaleString('es-AR')) + '</table>' : '') +
+    '<div class="qrb" style="flex-wrap:wrap">' + lista.map(i => '<div style="text-align:center;font-size:.75rem">' + qrDe(i.e.id) + '<br>' + esc((EQ[i.e.tipo] || EQ.otro).nombre) + '</div>').join('') + '<p>Escaneá cada código para ver el historial y la garantía de ese equipo online.</p></div>' +
+    '<h3>Condiciones de la garantía</h3><p class="cg">' + esc(gar) + '</p><p class="pie">Este comprobante acredita los servicios realizados y no es una factura. Fichas online: ' + NEGOCIO.web + ' (claves ' + lista.map(i => fmtClave(i.e.id)).join(' y ') + ').</p>';
+  document.body.appendChild(d); document.body.classList.add('vcomp'); window.scrollTo(0, 0);
+  document.getElementById('ccer').onclick = () => { d.remove(); document.body.classList.remove('vcomp'); };
+  document.getElementById('cimp').onclick = () => window.print();
+  compPdfListo('Comprobante-' + lista.map(i => fmtClave(i.e.id)).join('-') + '.pdf', 'Comprobante de service - ' + NEGOCIO.nombre);
+}
 function mostrarComprobante(e, s, monto) {
   const eq = EQ[e.tipo] || EQ.otro, v = addDias(s.fecha, +s.garantiaDias || 0);
   const fila = (k, x) => x ? '<tr><th>' + k + '</th><td>' + esc(x) + '</td></tr>' : '';
