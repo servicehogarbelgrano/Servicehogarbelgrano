@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612151452';
+import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, eqDe, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612151457';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -83,10 +83,11 @@ function claveNueva() {
   }
   throw new Error('No se pudo generar la clave');
 }
+const eqAv = a => eqDe({ tipo: a.equipo, otroNombre: a.equipoNombre });
 const tecDe = nombre => POR_NOMBRE[nombre] || S.tec;
 function vars(a, extra = {}) {
   const t = tecDe(a.tecnico);
-  const eq = EQ[a.equipo] || EQ.otro;
+  const eq = eqAv(a);
   return { nombre: primerNombre(a.cliente), equipo: eq.art, deEquipo: eq.art.startsWith('el ') ? 'del ' + eq.art.slice(3) : 'de ' + eq.art, tecnico: t.nombre, clave: fmtClave(a.clave), link: FICHA_URL + '#' + normClave(a.clave), contacto: S.cfg.contactoLink ? '\nGuardá mi contacto: ' + t.vcf : '', ...extra };
 }
 const textoAviso = a => relleno(S.cfg.textos[({ d5: 'd5', resena: 'resena', mant: 'mant', seg: 'seguimiento' })[a.tipo]], vars(a));
@@ -123,14 +124,14 @@ function vInicio() {
   const vencen = av.filter(a => a.fecha <= hoy), allProx = av.filter(a => a.fecha > hoy), E = S.exp || {}, prox = E.p ? allProx : allProx.slice(0, 3), masProx = allProx.length - 3;
   const MAXH = 4, mas = (n, k) => (E[k] ? '<button class="lnk masb" data-acc="verMas" data-k="' + k + '">Ver menos</button>' : n > 0 ? '<button class="lnk masb" data-acc="verMas" data-k="' + k + '">+ ' + n + ' más · tocá para ver todos</button>' : '');
   const movs = S.movs.filter(m => S.filtro === 'todos' || m.tecnico === S.tec.nombre);
-  const fila = a => '<div class="fila"><div><b>' + esc(a.cliente) + '</b> · ' + esc((EQ[a.equipo] || EQ.otro).nombre) + '<br><small>' + ETIQ[a.tipo] + (a.fecha < hoy ? ' · atrasado desde ' + fechaCorta(a.fecha) : a.fecha > hoy ? ' · para el ' + fechaCorta(a.fecha) : ' · hoy') + (S.filtro === 'todos' ? ' · ' + esc(a.tecnico) : '') + '</small></div><div class="bts"><button class="prim" data-acc="enviarAviso" data-id="' + a.id + '">Enviar</button><button class="sec" data-acc="noMandar" data-id="' + a.id + '">No mandar</button></div></div>';
+  const fila = a => '<div class="fila"><div><b>' + esc(a.cliente) + '</b> · ' + esc(eqAv(a).nombre) + '<br><small>' + ETIQ[a.tipo] + (a.fecha < hoy ? ' · atrasado desde ' + fechaCorta(a.fecha) : a.fecha > hoy ? ' · para el ' + fechaCorta(a.fecha) : ' · hoy') + (S.filtro === 'todos' ? ' · ' + esc(a.tecnico) : '') + '</small></div><div class="bts"><button class="prim" data-acc="enviarAviso" data-id="' + a.id + '">Enviar</button><button class="sec" data-acc="noMandar" data-id="' + a.id + '">No mandar</button></div></div>';
   const sig = vencen[0];
   return '<div class="top"><h1>Inicio</h1>' + filtroHTML() + '</div>' +
     '<div class="tarjetas"><div class="tj"><b>' + movs.length + '</b><span>Services del mes</span></div><div class="tj"><b>' + vencen.length + '</b><span>Para hoy</span></div><div class="tj"><b>' + S.clientes.filter(c => { const eq = equiposDe(c.id); return !eq.length || eq.some(esMio); }).length + '</b><span>Clientes</span></div><div class="tj"><b>' + S.equipos.filter(esMio).length + '</b><span>Equipos</span></div></div>' +
     '<div class="atajos"><button class="prim" data-nav="equipos">Equipos</button><button class="sec" data-acc="irEnviados">Enviados</button><button class="sec" data-acc="irCobros">Cobros</button></div>' +
     respAviso() +
     respPres() +
-    (sig ? '<div class="card tanda"><small>Siguiente aviso (quedan ' + vencen.length + ')</small><h2>' + esc(sig.cliente) + ' · ' + esc((EQ[sig.equipo] || EQ.otro).nombre) + '</h2><p>' + ETIQ[sig.tipo] + '</p><button class="prim grande" data-acc="enviarAviso" data-id="' + sig.id + '">Enviar por WhatsApp</button><button class="sec" data-acc="noMandar" data-id="' + sig.id + '">No mandar</button></div>' : '') +
+    (sig ? '<div class="card tanda"><small>Siguiente aviso (quedan ' + vencen.length + ')</small><h2>' + esc(sig.cliente) + ' · ' + esc(eqAv(sig).nombre) + '</h2><p>' + ETIQ[sig.tipo] + '</p><button class="prim grande" data-acc="enviarAviso" data-id="' + sig.id + '">Enviar por WhatsApp</button><button class="sec" data-acc="noMandar" data-id="' + sig.id + '">No mandar</button></div>' : '') +
     '<div class="card"><h2>Para hoy</h2>' + (vencen.length ? (E.h ? vencen : vencen.slice(0, MAXH)).map(fila).join('') + mas(vencen.length - MAXH, 'h') : '<p class="vacio">Nada para hoy.</p>') + '</div>' +
     (prox.length ? '<div class="card"><h2>Próximos</h2>' + prox.map(fila).join('') + mas(masProx, 'p') + '</div>' : '');
 }
@@ -143,14 +144,14 @@ function vCobros() {
   const l = S.cobros.filter(x => S.filtro === 'todos' || x.tecnico === S.tec.nombre).sort((a, b) => b.fecha.localeCompare(a.fecha));
   const tot = l.reduce((t, x) => t + (+x.monto || 0), 0), $$ = n => '$' + Math.round(n).toLocaleString('es-AR');
   return '<div class="top"><h1>Cobros del mes</h1>' + filtroHTML() + '</div><div class="card"><small>Total anotado este mes</small><div class="key" style="font-size:1.8rem;letter-spacing:0">' + $$(tot) + '</div><small>Es solo un recordatorio tuyo: el cliente no lo ve.</small></div><div class="card">' +
-    (l.length ? l.map(x => '<div class="fila"><div><b>' + esc(x.cliente) + '</b> · ' + esc((EQ[x.equipo] || EQ.otro).nombre) + '<br><small>' + fechaCorta(x.fecha) + ' · ' + esc(x.tecnico) + (x.nota ? ' · ' + esc(x.nota) : '') + '</small></div><div class="bts"><b>' + $$(x.monto) + '</b><button class="sec chico" data-acc="borrarCobro" data-id="' + x.id + '">Borrar</button></div></div>').join('') : '<p class="vacio">Todavía no anotaste cobros este mes.</p>') + '</div>';
+    (l.length ? l.map(x => '<div class="fila"><div><b>' + esc(x.cliente) + '</b> · ' + esc(eqAv(x).nombre) + '<br><small>' + fechaCorta(x.fecha) + ' · ' + esc(x.tecnico) + (x.nota ? ' · ' + esc(x.nota) : '') + '</small></div><div class="bts"><b>' + $$(x.monto) + '</b><button class="sec chico" data-acc="borrarCobro" data-id="' + x.id + '">Borrar</button></div></div>').join('') : '<p class="vacio">Todavía no anotaste cobros este mes.</p>') + '</div>';
 }
 
 function vEnviados() {
   const l = S.hechos.filter(a => S.filtro === 'todos' || a.tecnico === S.tec.nombre).sort((a, b) => (b.enviadoTs || 0) - (a.enviadoTs || 0) || (b.enviado || '').localeCompare(a.enviado || '')).slice(0, 60);
   const hora = a => a.enviadoTs ? new Date(a.enviadoTs).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
   return '<div class="top"><h1>Mensajes</h1>' + filtroHTML() + '</div><small>"Enviado" quiere decir que tocaste Enviar y se abrió WhatsApp. Si no llegaste a mandarlo, tocá "Volver a pendiente".</small><div class="card">' +
-    (l.length ? l.map(a => '<div class="fila"><div><b>' + esc(a.cliente) + '</b> · ' + esc((EQ[a.equipo] || EQ.otro).nombre) + '<br><small>' + ETIQ[a.tipo] + ' · era para el ' + fechaCorta(a.fecha) + '<br>' + (a.estado === 'enviado' ? '✓ Enviado' : 'No mandado') + ' el ' + fechaCorta(a.enviado) + ' ' + hora(a) + (S.filtro === 'todos' ? ' · ' + esc(a.tecnico) : '') + '</small></div><div class="bts"><button class="sec" data-acc="volverPend" data-id="' + a.id + '">Volver a pendiente</button><button class="x" aria-label="Eliminar" data-acc="borrarAviso" data-id="' + a.id + '">×</button></div></div>').join('') : '<p class="vacio">Todavía no enviaste ningún mensaje.</p>') + '</div>';
+    (l.length ? l.map(a => '<div class="fila"><div><b>' + esc(a.cliente) + '</b> · ' + esc(eqAv(a).nombre) + '<br><small>' + ETIQ[a.tipo] + ' · era para el ' + fechaCorta(a.fecha) + '<br>' + (a.estado === 'enviado' ? '✓ Enviado' : 'No mandado') + ' el ' + fechaCorta(a.enviado) + ' ' + hora(a) + (S.filtro === 'todos' ? ' · ' + esc(a.tecnico) : '') + '</small></div><div class="bts"><button class="sec" data-acc="volverPend" data-id="' + a.id + '">Volver a pendiente</button><button class="x" aria-label="Eliminar" data-acc="borrarAviso" data-id="' + a.id + '">×</button></div></div>').join('') : '<p class="vacio">Todavía no enviaste ningún mensaje.</p>') + '</div>';
 }
 
 function vClientes() {
@@ -159,11 +160,12 @@ function vClientes() {
   const mio = c => { const eq = equiposDe(c.id); return !eq.length || eq.some(esMio); };
   const l = S.clientes.filter(c => q ? [c.nombre, c.telefono, c.direccion, claves(c)].join(' ').toLowerCase().includes(q) : mio(c)).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '')).slice(0, 60);
   return '<div class="top"><h1>Clientes</h1>' + filtroHTML() + '</div><input id="buscar" placeholder="Buscar por nombre, teléfono, dirección o clave" value="' + esc(S.q) + '" autocomplete="off"><button class="prim grande" data-acc="irNuevoCliente">+ Nuevo cliente</button>' +
-    '<div class="card">' + (l.length ? l.map(c => '<div class="fila clic" data-acc="abrirCliente" data-id="' + c.id + '"><div><b>' + esc(c.nombre) + '</b><br><small>' + equiposDe(c.id).map(e => esc((EQ[e.tipo] || EQ.otro).nombre)).join(', ') + (c.direccion ? ' · ' + esc(c.direccion) : '') + '</small></div><span>›</span></div>').join('') : '<p class="vacio">Sin resultados.</p>') + '</div>';
+    '<div class="card">' + (l.length ? l.map(c => '<div class="fila clic" data-acc="abrirCliente" data-id="' + c.id + '"><div><b>' + esc(c.nombre) + '</b><br><small>' + equiposDe(c.id).map(e => esc(eqDe(e).nombre)).join(', ') + (c.direccion ? ' · ' + esc(c.direccion) : '') + '</small></div><span>›</span></div>').join('') : '<p class="vacio">Sin resultados.</p>') + '</div>';
 }
 
 function equipoForm(pref = '', e = {}) {
   return '<label>Electrodoméstico *</label><div class="botones" id="eqbtns">' + EQUIPOS.map(x => '<button type="button" data-acc="pickEq" data-v="' + x.id + '" class="eqb ' + (e.tipo === x.id ? 'sel' : '') + '">' + x.nombre + '</button>').join('') + '</div>' +
+    '<div id="otroBox"' + (e.tipo === 'otro' || pickEq === 'otro' ? '' : ' hidden') + '><label>¿Qué equipo es? *</label><input id="otroNombre" placeholder="Ej: anafe, ventilador de techo" autocomplete="off" value="' + esc(e.otroNombre) + '"></div>' +
     '<div class="etq"><button type="button" class="sec" data-acc="etqFoto">📷 Foto de la etiqueta (completa marca, modelo y serie)</button><input type="file" id="fotoEtq" accept="image/*" hidden><div id="etqEst"></div></div>' +
     '<div class="dos"><div><label>Marca</label><input id="marca" value="' + esc(e.marca) + '"></div><div><label>Modelo</label><input id="modelo" value="' + esc(e.modelo) + '"></div></div><label>N° de serie</label><input id="serie" value="' + esc(e.serie) + '">';
 }
@@ -178,7 +180,7 @@ function vCliente() {
   const c = S.clientes.find(x => x.id === S.p.id); if (!c) return '<p class="vacio">Cliente no encontrado.</p>';
   const eqs = equiposDe(c.id);
   return '<div class="top"><h1>' + esc(c.nombre) + '</h1></div><div class="card"><label>Nombre</label><input id="c_nombre" value="' + esc(c.nombre) + '"><label>Teléfono</label><input id="c_tel" type="tel" value="' + esc(verTel(c.telefono)) + '"><label>Dirección</label><div style="display:flex;gap:8px;align-items:center"><input id="c_dir" style="flex:1" value="' + esc(c.direccion) + '">' + mapaBtn(c.direccion) + '</div><p class="err" id="err"></p><button class="prim" data-acc="guardarCliente" data-id="' + c.id + '">Guardar datos</button></div>' +
-    '<div class="card"><h2>Equipos</h2>' + (eqs.length ? eqs.map(e => '<div class="fila clic" data-acc="abrirEquipo" data-id="' + e.id + '"><div><b>' + esc((EQ[e.tipo] || EQ.otro).nombre) + ' ' + esc(e.marca) + '</b>' + (e.baja ? ' <span class="chip">Dado de baja</span>' : '') + '<br><small>Clave ' + fmtClave(e.id) + (e.ultimaFecha ? ' · último service ' + fechaCorta(e.ultimaFecha) + ' (' + esc(e.ultimoTecnico) + ')' : '') + '</small></div><span>›</span></div>').join('') : '<p class="vacio">Sin equipos.</p>') + '<button class="sec" data-acc="irAgregarEquipo" data-id="' + c.id + '">+ Agregar otro equipo</button></div>' + (eqs.length ? '<div class="card"><h2>Comprobante</h2><p><small>Para juntar varios services (de distintos equipos) en un solo comprobante.</small></p><button class="sec" data-acc="cjAbrir" data-id="' + c.id + '">Comprobante de varios services</button></div>' : '') + '<button class="sec chico" data-acc="borrarCliente" data-id="' + c.id + '">Borrar cliente</button>';
+    '<div class="card"><h2>Equipos</h2>' + (eqs.length ? eqs.map(e => '<div class="fila clic" data-acc="abrirEquipo" data-id="' + e.id + '"><div><b>' + esc(eqDe(e).nombre) + ' ' + esc(e.marca) + '</b>' + (e.baja ? ' <span class="chip">Dado de baja</span>' : '') + '<br><small>Clave ' + fmtClave(e.id) + (e.ultimaFecha ? ' · último service ' + fechaCorta(e.ultimaFecha) + ' (' + esc(e.ultimoTecnico) + ')' : '') + '</small></div><span>›</span></div>').join('') : '<p class="vacio">Sin equipos.</p>') + '<button class="sec" data-acc="irAgregarEquipo" data-id="' + c.id + '">+ Agregar otro equipo</button></div>' + (eqs.length ? '<div class="card"><h2>Comprobante</h2><p><small>Para juntar varios services (de distintos equipos) en un solo comprobante.</small></p><button class="sec" data-acc="cjAbrir" data-id="' + c.id + '">Comprobante de varios services</button></div>' : '') + '<button class="sec chico" data-acc="borrarCliente" data-id="' + c.id + '">Borrar cliente</button>';
 }
 
 async function cargarSvcs(clave) {
@@ -192,7 +194,7 @@ function mapaUrl(d) { d = String(d || '').trim(); if (!/caba|capital|buenos aire
 function mapaBtn(d, chico) { if (!String(d || '').trim()) return ''; return '<a href="' + esc(mapaUrl(d)) + '" target="_blank" rel="noopener" title="Abrir en Google Maps" aria-label="Abrir en Google Maps" style="text-decoration:none;font-size:' + (chico ? '18px' : '26px') + ';line-height:1">📍</a>'; }
 function vEquipo() {
   const e = S.equipos.find(x => x.id === S.p.id); if (!e) return '<p class="vacio">Equipo no encontrado.</p>';
-  const c = clienteDe(e), eq = EQ[e.tipo] || EQ.otro;
+  const c = clienteDe(e), eq = eqDe(e);
   const m = e.mantenimiento || { tipo: 'ninguno' };
   return '<div class="top"><h1>' + esc(eq.nombre) + ' ' + esc(e.marca) + '</h1><small>' + (c ? esc(c.nombre) + (c.direccion ? ' · ' + esc(c.direccion) + ' ' + mapaBtn(c.direccion, 1) : '') : '') + '</small></div>' +
     '<div class="card clave" data-acc="menuClave" data-id="' + e.id + '"><small>Clave del equipo (tocá para reenviar o copiar)</small><div class="key">' + fmtClave(e.id) + '</div></div>' +
@@ -224,7 +226,7 @@ function vNuevoService() {
   const e = S.equipos.find(x => x.id === S.p.id); if (!e) return '';
   const f = S.p.form, c = S.cfg;
   return '<div class="top"><h1>Nuevo service</h1><small>Clave ' + fmtClave(e.id) + '</small></div><div class="card">' +
-    '<div class="fila"><div><b>' + esc((EQ[e.tipo] || EQ.otro).nombre) + ' ' + esc(e.marca) + ' ' + esc(e.modelo) + '</b><br><small>Este service se carga en este equipo. Si es otro equipo, creá uno nuevo desde el cliente.</small></div></div>' +
+    '<div class="fila"><div><b>' + esc(eqDe(e).nombre) + ' ' + esc(e.marca) + ' ' + esc(e.modelo) + '</b><br><small>Este service se carga en este equipo. Si es otro equipo, creá uno nuevo desde el cliente.</small></div></div>' +
     '<label>Qué se hizo</label><div class="botones">' + (S.items[f.equipo] || []).concat(['Otro']).map(i => '<button type="button" data-acc="svcItem" data-v="' + esc(i) + '" class="itb ' + (f.items.includes(i) ? 'sel' : '') + '">' + (f.items.includes(i) ? '✓ ' : '') + esc(i) + '</button>').join('') + '</div>' +
     '<label>Detalle</label><textarea id="detalle" rows="3">' + esc(f.detalle) + '</textarea>' +
     '<label>Motivo / falla</label><input id="motivo" value="' + esc(f.motivo) + '" placeholder="Ej: el horno no prendía">' +
@@ -257,7 +259,7 @@ function vClave() {
 function vMant() {
   const hoy = hoyISO();
   const av = S.avisos.filter(a => activo(a) && miosONo(a)).sort((a, b) => a.fecha.localeCompare(b.fecha));
-  const fila = a => '<div class="fila"><div><b>' + esc(a.cliente) + '</b> · ' + esc((EQ[a.equipo] || EQ.otro).nombre) + '<br><small>' + (a.fecha < hoy ? 'atrasado desde ' + fechaCorta(a.fecha) : a.fecha > hoy ? 'para el ' + fechaCorta(a.fecha) : 'hoy') + (S.filtro === 'todos' ? ' · ' + esc(a.tecnico) : '') + '</small></div><div class="bts"><button class="prim" data-acc="enviarAviso" data-id="' + a.id + '">Enviar</button><button class="sec" data-acc="noMandar" data-id="' + a.id + '">No mandar</button></div></div>';
+  const fila = a => '<div class="fila"><div><b>' + esc(a.cliente) + '</b> · ' + esc(eqAv(a).nombre) + '<br><small>' + (a.fecha < hoy ? 'atrasado desde ' + fechaCorta(a.fecha) : a.fecha > hoy ? 'para el ' + fechaCorta(a.fecha) : 'hoy') + (S.filtro === 'todos' ? ' · ' + esc(a.tecnico) : '') + '</small></div><div class="bts"><button class="prim" data-acc="enviarAviso" data-id="' + a.id + '">Enviar</button><button class="sec" data-acc="noMandar" data-id="' + a.id + '">No mandar</button></div></div>';
   const grupo = (tit, tipos) => { const l = av.filter(a => tipos.includes(a.tipo)), h = l.filter(a => a.fecha <= hoy).length; return '<div class="card"><h2>' + tit + '</h2><small>' + (h ? '<b>' + h + ' para hoy</b>' : 'Nada para hoy') + (l.length > h ? ' · ' + (l.length - h) + ' más adelante' : '') + '</small>' + (l.length ? l.map(fila).join('') : '<p class="vacio">Sin mensajes.</p>') + '</div>'; };
   return '<div class="top"><h1>Mensajes</h1>' + filtroHTML() + '</div>' + grupo('Mensaje de los 5 días', ['d5']) + grupo('Reseña', ['resena']) + grupo('Seguimiento y mantenimiento', ['mant', 'seg']);
 }
@@ -266,7 +268,7 @@ function vEquipos() {
   const q = S.q.toLowerCase();
   const l = S.equipos.filter(e => { const c = clienteDe(e) || {}; return (q || esMio(e)) && (!q || [e.id, c.nombre, c.telefono, c.direccion, e.marca, e.modelo, e.tipo].join(' ').toLowerCase().includes(q)); }).sort((a, b) => (b.creado || '').localeCompare(a.creado || '')).slice(0, 80);
   return '<div class="top"><h1>Equipos</h1>' + filtroHTML() + '</div><input id="buscar" placeholder="Buscar por clave, cliente, marca…" value="' + esc(S.q) + '" autocomplete="off"><button class="sec" data-acc="excel">Pasar a Excel</button>' +
-    '<div class="card">' + (l.length ? l.map(e => { const c = clienteDe(e) || {}; return '<div class="fila clic" data-acc="abrirEquipo" data-id="' + e.id + '"><div><b>' + fmtClave(e.id) + '</b> · ' + esc((EQ[e.tipo] || EQ.otro).nombre) + ' ' + esc(e.marca) + '<br><small>' + esc(c.nombre) + (e.baja ? ' · dado de baja' : '') + '</small></div><span>›</span></div>'; }).join('') : '<p class="vacio">Sin resultados.</p>') + '</div>';
+    '<div class="card">' + (l.length ? l.map(e => { const c = clienteDe(e) || {}; return '<div class="fila clic" data-acc="abrirEquipo" data-id="' + e.id + '"><div><b>' + fmtClave(e.id) + '</b> · ' + esc(eqDe(e).nombre) + ' ' + esc(e.marca) + '<br><small>' + esc(c.nombre) + (e.baja ? ' · dado de baja' : '') + '</small></div><span>›</span></div>'; }).join('') : '<p class="vacio">Sin resultados.</p>') + '</div>';
 }
 
 function vConfig() {
@@ -402,7 +404,7 @@ const ACC = {
     const J = S.cj, c = J && S.clientes.find(x => x.id === J.cid); if (!c) return;
     const conPrecio = el.dataset.v === '1', sel = J.items.filter(i => J.sel[i.s.id]).sort((a, b) => String(a.s.fecha).localeCompare(String(b.s.fecha)));
     if (!sel.length) { S.msg = 'Tildá al menos un service.'; pintar(); window.scrollTo(0, 0); return; }
-    if (conPrecio) { const f = sel.find(i => !cjMonto(i)); if (f) { S.msg = 'Falta el importe de ' + (EQ[f.e.tipo] || EQ.otro).nombre + '.'; pintar(); window.scrollTo(0, 0); return; } }
+    if (conPrecio) { const f = sel.find(i => !cjMonto(i)); if (f) { S.msg = 'Falta el importe de ' + eqDe(f.e).nombre + '.'; pintar(); window.scrollTo(0, 0); return; } }
     S.msg = '';
     mostrarComprobanteMulti(c, sel.map(i => ({ e: i.e, s: i.s, monto: conPrecio ? cjMonto(i) : 0 })), conPrecio);
   },
@@ -419,7 +421,7 @@ const ACC = {
   anotarCobro: el => {
     const v = prompt('¿Cuánto se cobró? (solo vos lo ves)'); if (v == null) return; const m = +String(v).replace(/[^\d.,]/g, '').replace(',', '.'); if (!(m > 0)) return;
     const e = S.equipos.find(x => x.id === el.dataset.clave), c = e && clienteDe(e), sv = S.svcs.find(x => x.id === el.dataset.id); if (!sv) return;
-    const d = { fecha: sv.fecha, tecnico: sv.tecnico, clave: el.dataset.clave, cliente: c ? c.nombre : '', equipo: sv.tipo, monto: m, nota: '' };
+    const d = { fecha: sv.fecha, tecnico: sv.tecnico, clave: el.dataset.clave, cliente: c ? c.nombre : '', equipo: e ? e.tipo : sv.tipo, equipoNombre: (e && e.otroNombre) || '', monto: m, nota: '' };
     S.cobrosEq[el.dataset.id] = d; pintar();
     setDoc(doc(db, 'cobros', el.dataset.id), d).catch(() => { delete S.cobrosEq[el.dataset.id]; S.msg = 'No se pudo anotar el cobro.'; pintar(); });
   },
@@ -441,7 +443,7 @@ const ACC = {
   abrirCliente: el => ir('cliente', { id: el.dataset.id }),
   irAgregarEquipo: el => { pickEq = ''; ir('nuevoCliente', { cliente: S.clientes.find(c => c.id === el.dataset.id) }); },
   atras: () => history.back(),
-  pickEq: el => { pickEq = el.dataset.v; document.querySelectorAll('#app .eqb').forEach(b => b.classList.toggle('sel', b.dataset.v === pickEq)); },
+  pickEq: el => { pickEq = el.dataset.v; document.querySelectorAll('#app .eqb').forEach(b => b.classList.toggle('sel', b.dataset.v === pickEq)); const ob = $('otroBox'); if (ob) { ob.hidden = pickEq !== 'otro'; if (!ob.hidden) { const i = $('otroNombre'); if (i) i.focus(); } } },
   crearCliente: () => {
     const c0 = S.p.cliente; let nombre, telefono, dir;
     if (!c0) { nombre = lee('nombre'); telefono = limpiarTel(lee('tel')); dir = lee('dir'); }
@@ -450,6 +452,7 @@ const ACC = {
     if (!c0 && !lee('tel')) return err('Falta el teléfono.');
     if (!c0 && !telefono) return err('El teléfono no parece válido. Revisalo.');
     if (!pickEq) return err('Elegí el electrodoméstico.');
+    if (pickEq === 'otro' && !lee('otroNombre')) return err('Escribí qué equipo es.');
     let cid = c0 && c0.id;
     if (!c0) {
       const dup = S.clientes.find(c => c.telefono === telefono);
@@ -458,9 +461,9 @@ const ACC = {
     const b = writeBatch(db);
     if (!cid) { const r = doc(collection(db, 'clientes')); cid = r.id; b.set(r, { nombre, telefono, direccion: dir, creado: hoyISO() }); }
     const clave = claveNueva();
-    b.set(doc(db, 'equipos', clave), { clienteId: cid, clienteNombre: nombre || (c0 && c0.nombre) || '', tipo: pickEq, marca: lee('marca'), modelo: lee('modelo'), serie: lee('serie'), creado: hoyISO(), tecnicoAlta: S.tec.nombre, tecnicos: [S.tec.nombre], baja: false, mantenimiento: { tipo: 'ninguno' } });
+    b.set(doc(db, 'equipos', clave), { clienteId: cid, clienteNombre: nombre || (c0 && c0.nombre) || '', tipo: pickEq, otroNombre: pickEq === 'otro' ? lee('otroNombre') : '', marca: lee('marca'), modelo: lee('modelo'), serie: lee('serie'), creado: hoyISO(), tecnicoAlta: S.tec.nombre, tecnicos: [S.tec.nombre], baja: false, mantenimiento: { tipo: 'ninguno' } });
     b.commit().catch(e => { S.msg = 'No se pudo guardar: ' + e.code; pintar(); });
-    S.equipos.push({ id: clave, clienteId: cid, clienteNombre: nombre || (c0 && c0.nombre) || '', tipo: pickEq, marca: lee('marca'), modelo: lee('modelo'), tecnicoAlta: S.tec.nombre, mantenimiento: { tipo: 'ninguno' } });
+    S.equipos.push({ id: clave, clienteId: cid, clienteNombre: nombre || (c0 && c0.nombre) || '', tipo: pickEq, otroNombre: pickEq === 'otro' ? lee('otroNombre') : '', marca: lee('marca'), modelo: lee('modelo'), tecnicoAlta: S.tec.nombre, mantenimiento: { tipo: 'ninguno' } });
     ir('clave', { id: clave });
   },
   guardarCliente: el => {
@@ -476,14 +479,14 @@ const ACC = {
   copiarClave: el => { navigator.clipboard && navigator.clipboard.writeText(fmtClave(el.dataset.id)); S.msg = 'Clave copiada.'; pintar(); },
   enviarFicha: el => {
     const e = S.equipos.find(x => x.id === el.dataset.id), c = clienteDe(e); if (!c) return;
-    const a = { cliente: c.nombre, equipo: e.tipo, clave: e.id, tecnico: S.tec.nombre };
+    const a = { cliente: c.nombre, equipo: e.tipo, equipoNombre: e.otroNombre || '', clave: e.id, tecnico: S.tec.nombre };
     abrirWA(c.telefono, relleno(S.cfg.textos.ficha, vars(a)));
   },
   setMant: el => {
     const e = S.equipos.find(x => x.id === el.dataset.id), t = el.dataset.v;
     const m = t === 'ninguno' ? { tipo: 'ninguno' } : { tipo: t, fecha: t === 'seguimiento' ? addDias(hoyISO(), 30) : addMeses(hoyISO(), 6) };
     e.mantenimiento = m; setDoc(doc(db, 'equipos', e.id), { mantenimiento: m }, { merge: true });
-    if (t !== 'ninguno') { const c = clienteDe(e); if (c) setDoc(doc(db, 'avisos', 'm_' + e.id), { tipo: t === 'seguimiento' ? 'seg' : 'mant', fecha: m.fecha, estado: 'pendiente', tecnico: S.tec.nombre, clave: e.id, equipo: e.tipo, cliente: c.nombre, telefono: c.telefono }, { merge: true }); }
+    if (t !== 'ninguno') { const c = clienteDe(e); if (c) setDoc(doc(db, 'avisos', 'm_' + e.id), { tipo: t === 'seguimiento' ? 'seg' : 'mant', fecha: m.fecha, estado: 'pendiente', tecnico: S.tec.nombre, clave: e.id, equipo: e.tipo, equipoNombre: e.otroNombre || '', cliente: c.nombre, telefono: c.telefono }, { merge: true }); }
     else setDoc(doc(db, 'avisos', 'm_' + e.id), { estado: 'descartado' }, { merge: true });
     pintar();
   },
@@ -517,13 +520,13 @@ const ACC = {
     b.set(doc(db, 'equipos', e.id, 'services', id), svc);
     b.set(doc(db, 'movimientos', id), { fecha: f.fecha, tecnico: tec, clave: e.id, equipo: f.equipo, items: f.items });
     const upd = { ultimaFecha: f.fecha, ultimoTecnico: tec, tecnicos: arrayUnion(tec), garantiaHasta: addDias(f.fecha, +f.garantia || 0) };
-    const base = { estado: 'pendiente', tecnico: tec, clave: e.id, equipo: f.equipo, cliente: c ? c.nombre : '', telefono: c ? c.telefono : '', serviceId: id };
+    const base = { estado: 'pendiente', tecnico: tec, clave: e.id, equipo: f.equipo, equipoNombre: e.otroNombre || '', cliente: c ? c.nombre : '', telefono: c ? c.telefono : '', serviceId: id };
     if (S.cfg.seguimiento5) b.set(doc(db, 'avisos', id + '_d5'), { ...base, tipo: 'd5', fecha: addDias(f.fecha, +S.cfg.d5Dias || 5) });
     if (f.resena && S.cfg.resena) b.set(doc(db, 'avisos', id + '_r'), { ...base, tipo: 'resena', fecha: addDias(f.fecha, +S.cfg.resenaDias || 10) });
     if (f.mant !== 'ninguno') { const fm = f.mant === 'seguimiento' ? addDias(f.fecha, 30) : addMeses(f.fecha, f.meses); upd.mantenimiento = { tipo: f.mant, fecha: fm }; b.set(doc(db, 'avisos', 'm_' + e.id), { ...base, tipo: f.mant === 'seguimiento' ? 'seg' : 'mant', fecha: fm }); }
     else upd.mantenimiento = { tipo: 'ninguno' };
     b.set(doc(db, 'equipos', e.id), upd, { merge: true });
-    if (+f.cobro > 0) setDoc(doc(db, 'cobros', id), { fecha: f.fecha, tecnico: tec, clave: e.id, cliente: c ? c.nombre : '', equipo: f.equipo, monto: +f.cobro, nota: f.cobroNota || '' }).catch(() => { S.msg = 'El service se guardó, pero el cobro no (falta habilitar los cobros en Firebase).'; pintar(); });
+    if (+f.cobro > 0) setDoc(doc(db, 'cobros', id), { fecha: f.fecha, tecnico: tec, clave: e.id, cliente: c ? c.nombre : '', equipo: f.equipo, equipoNombre: e.otroNombre || '', monto: +f.cobro, nota: f.cobroNota || '' }).catch(() => { S.msg = 'El service se guardó, pero el cobro no (falta habilitar los cobros en Firebase).'; pintar(); });
     const r = await Promise.race([b.commit().then(() => 'ok'), new Promise(res => setTimeout(() => res('lento'), 5000))]);
     Object.assign(e, upd, { tecnicos: Array.from(new Set((e.tecnicos && e.tecnicos.length ? e.tecnicos : [e.tecnicoAlta]).concat(tec))) });
     ir('equipo', { id: e.id }); cargarSvcs(e.id);
@@ -532,7 +535,7 @@ const ACC = {
   },
   excel: () => {
     const q = S.q.toLowerCase(); const filas = [['Clave', 'Cliente', 'Teléfono', 'Dirección', 'Equipo', 'Marca', 'Modelo', 'Último service', 'Técnico']];
-    S.equipos.filter(e => { const c = clienteDe(e) || {}; return (q || esMio(e)) && (!q || [e.id, c.nombre, c.telefono, e.marca].join(' ').toLowerCase().includes(q)); }).forEach(e => { const c = clienteDe(e) || {}; filas.push([fmtClave(e.id), c.nombre, verTel(c.telefono), c.direccion, (EQ[e.tipo] || EQ.otro).nombre, e.marca, e.modelo, fechaCorta(e.ultimaFecha), e.ultimoTecnico]); });
+    S.equipos.filter(e => { const c = clienteDe(e) || {}; return (q || esMio(e)) && (!q || [e.id, c.nombre, c.telefono, e.marca].join(' ').toLowerCase().includes(q)); }).forEach(e => { const c = clienteDe(e) || {}; filas.push([fmtClave(e.id), c.nombre, verTel(c.telefono), c.direccion, eqDe(e).nombre, e.marca, e.modelo, fechaCorta(e.ultimaFecha), e.ultimoTecnico]); });
     const csv = '﻿' + filas.map(r => r.map(x => '"' + String(x == null ? '' : x).replace(/"/g, '""') + '"').join(';')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'equipos-' + hoyISO() + '.csv'; a.click();
   },
@@ -600,7 +603,7 @@ function vCompConjunto() {
   if (!c || !J || J.cid !== c.id) return '<div class="top"><h1>Comprobante</h1></div><p class="vacio">Volvé a la ficha del cliente y tocá de nuevo.</p>';
   const sel = J.items.filter(i => J.sel[i.s.id]), total = sel.reduce((a, i) => a + cjMonto(i), 0);
   const fila = i => {
-    const on = !!J.sel[i.s.id], eq = EQ[i.e.tipo] || EQ.otro, det = fnc((i.s.items && i.s.items.length ? i.s.items.join(', ') + '. ' : '') + (i.s.detalle || ''));
+    const on = !!J.sel[i.s.id], eq = eqDe(i.e), det = fnc((i.s.items && i.s.items.length ? i.s.items.join(', ') + '. ' : '') + (i.s.detalle || ''));
     return '<div class="fila clic" data-acc="cjTog" data-id="' + esc(i.s.id) + '"><div><b>' + (on ? '☑' : '☐') + ' ' + esc((eq.nombre + ' ' + (i.e.marca || '')).trim()) + '</b><br><small>' + fechaCorta(i.s.fecha) + ' · ' + esc(i.s.tecnico) + (det ? ' · ' + esc(det.slice(0, 90)) : '') + '</small></div></div>' +
       (on ? '<div style="padding:0 0 10px 4px"><label>Importe de este service ($, solo si lleva precio)</label><input type="text" inputmode="decimal" autocomplete="off" data-cjm="' + esc(i.s.id) + '" value="' + esc(J.montos[i.s.id] != null ? J.montos[i.s.id] : (i.cobro ? i.cobro.monto : '')) + '"></div>' : '');
   };
@@ -614,7 +617,7 @@ function mostrarComprobanteMulti(c, lista, conPrecio) {
   const total = lista.reduce((a, i) => a + (i.monto || 0), 0), dias = [...new Set(lista.map(i => +i.s.garantiaDias || 0))];
   const gar = dias.length === 1 ? GARANTIA_TEXTO.replace('{dias}', dias[0]) : GARANTIA_TEXTO.replace('durante {dias} días desde la fecha', 'durante el plazo indicado en cada servicio, desde la fecha de cada uno');
   const bloques = lista.map((i, n) => {
-    const eq = EQ[i.e.tipo] || EQ.otro, v = addDias(i.s.fecha, +i.s.garantiaDias || 0);
+    const eq = eqDe(i.e), v = addDias(i.s.fecha, +i.s.garantiaDias || 0);
     return '<h3>Servicio ' + (n + 1) + ' de ' + lista.length + ' · ' + esc(eq.nombre) + '</h3><table>' + fila('Fecha', fechaCorta(i.s.fecha)) + fila('Equipo', (eq.nombre + ' ' + (i.e.marca || '') + ' ' + (i.e.modelo || '')).trim()) + fila('Clave del equipo', fmtClave(i.e.id)) + fila('Técnico', i.s.tecnico) + fila('Trabajo realizado', fnc((i.s.items && i.s.items.length ? i.s.items.join(', ') + '. ' : '') + (i.s.detalle || ''))) + fila('Motivo / falla', i.s.motivo) + (conPrecio ? fila('Importe', '$ ' + Math.round(i.monto).toLocaleString('es-AR')) : '') + fila('Garantía', i.s.garantiaDias + ' días, vence el ' + fechaCorta(v)) + '</table>';
   }).join('');
   const old = document.getElementById('comp'); if (old) old.remove();
@@ -623,7 +626,7 @@ function mostrarComprobanteMulti(c, lista, conPrecio) {
     '<div class="ch"><img src="' + NEGOCIO.logo + '" alt="" onerror="this.remove()"><div><h1>' + NEGOCIO.nombre + '</h1><p>' + esc(NEGOCIO.direccion) + '<br>WhatsApp: Mauricio 11 6571-1314 · Bruno 11 6748-9192<br>' + NEGOCIO.web + ' · ' + NEGOCIO.instagram + '</p></div></div>' +
     '<h2>Comprobante de service</h2><table>' + fila('Cliente', c.nombre) + '</table>' + bloques +
     (conPrecio ? '<table style="margin-top:10px">' + fila('Total', '$ ' + Math.round(total).toLocaleString('es-AR')) + '</table>' : '') +
-    '<div class="qrb" style="flex-wrap:wrap">' + lista.map(i => '<div style="text-align:center;font-size:.75rem">' + qrDe(i.e.id) + '<br>' + esc((EQ[i.e.tipo] || EQ.otro).nombre) + '</div>').join('') + '<p>Escaneá cada código para ver el historial y la garantía de ese equipo online.</p></div>' +
+    '<div class="qrb" style="flex-wrap:wrap">' + lista.map(i => '<div style="text-align:center;font-size:.75rem">' + qrDe(i.e.id) + '<br>' + esc(eqDe(i.e).nombre) + '</div>').join('') + '<p>Escaneá cada código para ver el historial y la garantía de ese equipo online.</p></div>' +
     '<h3>Condiciones de la garantía</h3><p class="cg">' + esc(gar) + '</p><p class="pie">Este comprobante acredita los servicios realizados y no es una factura. Fichas online: ' + NEGOCIO.web + ' (claves ' + lista.map(i => fmtClave(i.e.id)).join(' y ') + ').</p>';
   document.body.appendChild(d); document.body.classList.add('vcomp'); window.scrollTo(0, 0);
   document.getElementById('ccer').onclick = () => { d.remove(); document.body.classList.remove('vcomp'); };
@@ -631,7 +634,7 @@ function mostrarComprobanteMulti(c, lista, conPrecio) {
   compPdfListo('Comprobante-' + lista.map(i => fmtClave(i.e.id)).join('-') + '.pdf', 'Comprobante de service - ' + NEGOCIO.nombre);
 }
 function mostrarComprobante(e, s, monto) {
-  const eq = EQ[e.tipo] || EQ.otro, v = addDias(s.fecha, +s.garantiaDias || 0);
+  const eq = eqDe(e), v = addDias(s.fecha, +s.garantiaDias || 0);
   const fila = (k, x) => x ? '<tr><th>' + k + '</th><td>' + esc(x) + '</td></tr>' : '';
   let qr = ''; try { const q = qrcode(0, 'M'); q.addData(FICHA_URL + '#' + normClave(e.id)); q.make(); qr = q.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); } catch (_) {}
   const old = document.getElementById('comp'); if (old) old.remove();

@@ -75,6 +75,7 @@ export const GARANTIA_TEXTO =
   'Ante cualquier duda, escribinos.';
 
 // ---------- utilidades ----------
+export const eqDe = e => { const b = EQ[e && e.tipo] || EQ.otro; return e && e.tipo === 'otro' && e.otroNombre ? { ...b, nombre: e.otroNombre } : b; };
 export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const normClave = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 export const fmtClave = k => { k = normClave(k); return k.length === 6 ? k.slice(0, 3) + '-' + k.slice(3) : k; };

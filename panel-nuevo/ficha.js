@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, EQ, GARANTIA_TEXTO, NEGOCIO, FICHA_URL, esc, normClave, fmtClave, addDias, fechaCorta, waLink, BASE, LINK_RESENA } from './config.js';
+import { protegerApp, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, EQ, eqDe, GARANTIA_TEXTO, NEGOCIO, FICHA_URL, esc, normClave, fmtClave, addDias, fechaCorta, waLink, BASE, LINK_RESENA } from './config.js';
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getFirestore, doc, getDoc, getDocs, collection } = await import(SDK + 'firebase-firestore.js');
 const app = initializeApp(firebaseConfig); await protegerApp(app); const db = getFirestore(app);
@@ -51,7 +51,7 @@ async function abrir(clave, recordar) {
 
 function fnc(t) { return String(t || '').replace(/\bandando\b/gi, m => m[0] === 'A' ? 'Funcionando' : 'funcionando'); }
 function vFicha() {
-  const { e, svcs, clave } = actual, eq = EQ[e.tipo] || EQ.otro, ult = svcs[0];
+  const { e, svcs, clave } = actual, eq = eqDe(e), ult = svcs[0];
   const vigente = s => addDias(s.fecha, +s.garantiaDias || 0) >= hoy();
   const any = svcs.some(vigente);
   const tec = e.tipo === 'heladera' ? POR_NOMBRE.Bruno : tecPorNombre(ult ? ult.tecnico : e.tecnicoAlta);
@@ -115,7 +115,7 @@ if (h.length === 6) abrir(h, true); else vLogin();
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-comp]'); if (!b || !actual) return;
   const s = actual.svcs.find(x => x.id === b.dataset.comp); if (!s) return;
-  const e = actual.e, eq = EQ[e.tipo] || EQ.otro, t = tecPorNombre(s.tecnico), v = addDias(s.fecha, +s.garantiaDias || 0);
+  const e = actual.e, eq = eqDe(e), t = tecPorNombre(s.tecnico), v = addDias(s.fecha, +s.garantiaDias || 0);
   let d = document.getElementById('comp'); if (d) d.remove();
   d = document.createElement('div'); d.id = 'comp';
   const fila = (k, x) => x ? '<tr><th>' + k + '</th><td>' + esc(x) + '</td></tr>' : '';
