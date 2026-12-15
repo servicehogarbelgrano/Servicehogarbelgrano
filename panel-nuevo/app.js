@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612142350';
+import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612142355';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -937,7 +937,7 @@ function vPendientes() {
     (p.cerrado ? '<div class="aviso">Parece que ya está hecho. Si es así, borralo con el botón de abajo.</div>' : '') +
     '<div class="atajos">' + (p.tel ? '<a class="btnl" href="https://wa.me/' + esc(p.tel) + '" target="_blank" rel="noopener">Abrir chat</a>' : '') + (p.dir ? '<a class="btnl" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.dir + ', Buenos Aires') + '" target="_blank" rel="noopener">Mapa</a>' : '') + '<button class="chico sec" data-acc="pendEditar" data-id="' + p.id + '">Editar</button><button class="chico sec" data-acc="pendBorrar" data-id="' + p.id + '">Hecho, borrar</button></div></div>';
   return '<div class="top"><h1>Pendientes</h1>' + filtroHTML() + '</div>' +
-    '<div class="card"><b>Agregar o actualizar un cliente</b><small>En WhatsApp: abrí el chat, tocá el nombre, Exportar chat, Sin archivos y Copiar. Pegalo acá.</small>' +
+    '<div class="card"><b>Agregar o actualizar un cliente</b><small>En WhatsApp: abrí el chat, tocá el nombre, Exportar chat, Sin archivos y Copiar. Pegalo acá (si copia el archivo, también lo toma).</small>' +
     '<textarea id="pegChat" rows="5" placeholder="Pegá acá el chat">' + esc(S.pegChat || '') + '</textarea>' +
     '<input id="pegTel" inputmode="tel" placeholder="Teléfono del cliente (si no aparece en el chat)" value="' + esc(S.pegTel || '') + '">' +
     '<button class="prim grande"' + (g.busy ? ' disabled' : '') + ' data-acc="pendLeer">' + (g.busy ? 'Leyendo el chat…' : 'Leer chat y guardar') + '</button>' +
@@ -991,15 +991,23 @@ Object.assign(ACC, {
   }
 });
 document.addEventListener('input', ev => { const t = ev.target; if (t.id === 'pegChat') S.pegChat = t.value; else if (t.id === 'pegTel') S.pegTel = t.value; });
-document.addEventListener('change', async ev => {
-  const t = ev.target; if (!t || t.id !== 'pegArch') return;
-  const f = t.files && t.files[0]; if (!f) return; const g = S.pg = S.pg || {};
+async function cargarArchivoChat(f) {
+  const g = S.pg = S.pg || {};
   g.msg = 'Leyendo el archivo…'; g.ok = true; pintar();
   try {
-    const txt = /\.zip$/i.test(f.name) ? await leerZip(await f.arrayBuffer()) : await f.text();
-    const num = (f.name.match(/\d[\d_\s-]{9,}\d/) || [''])[0].replace(/\D/g, '');
+    const txt = /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed' ? await leerZip(await f.arrayBuffer()) : await f.text();
+    const num = (String(f.name || '').match(/\d[\d_\s-]{9,}\d/) || [''])[0].replace(/\D/g, '');
     S.pegChat = txt; if (num && limpiarTel(num)) S.pegTel = limpiarTel(num);
-    g.msg = 'Archivo cargado. Tocá "Leer chat y guardar".'; g.ok = true;
-  } catch (e) { g.msg = 'No se pudo leer el archivo (' + (e && e.message || 'error') + '). Probá pegando el texto.'; g.ok = false; }
+    g.msg = 'Chat cargado. Tocá "Leer chat y guardar".'; g.ok = true;
+  } catch (e) { g.msg = 'No se pudo leer el archivo (' + (e && e.message || 'error') + ').'; g.ok = false; }
   pintar();
+}
+document.addEventListener('change', ev => { const t = ev.target; if (!t || t.id !== 'pegArch') return; const f = t.files && t.files[0]; if (f) cargarArchivoChat(f); });
+document.addEventListener('paste', ev => {
+  const t = ev.target; if (!t || t.id !== 'pegChat') return;
+  const cd = ev.clipboardData; if (!cd) return;
+  let f = cd.files && cd.files[0];
+  if (!f && cd.items) for (const it of cd.items) if (it.kind === 'file') { f = it.getAsFile(); if (f) break; }
+  if (!f) return;
+  ev.preventDefault(); cargarArchivoChat(f);
 });
