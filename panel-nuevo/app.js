@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612141243';
+import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612142350';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -12,7 +12,7 @@ const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabMana
 const $ = id => document.getElementById(id);
 const S = {
   user: null, tec: null, cfg: JSON.parse(JSON.stringify(DEFAULT_CFG)), items: ITEMS,
-  clientes: [], equipos: [], avisos: [], hechos: [], presup: [], presCat: { mo: [], mat: [] }, pub: {}, cobros: [], cobrosEq: {}, movs: [],
+  clientes: [], equipos: [], avisos: [], hechos: [], presup: [], pend: [], pg: {}, pegChat: '', pegTel: '', presCat: { mo: [], mat: [] }, pub: {}, cobros: [], cobrosEq: {}, movs: [],
   vista: 'inicio', p: {}, filtro: 'mine', q: '', svcs: [], msg: ''
 };
 let unsubs = [];
@@ -53,6 +53,7 @@ function iniciar() {
   escuchar(query(collection(db, 'avisos'), where('estado', 'in', ['enviado', 'descartado'])), s => S.hechos = s.docs.map(d => ({ id: d.id, ...d.data() })));
   unsubs.push(onSnapshot(query(collection(db, 'cobros'), where('fecha', '>=', hoyISO().slice(0, 7) + '-01')), s => { S.cobros = s.docs.map(d => ({ id: d.id, ...d.data() })); pintar(); }, () => {}));
   escuchar(query(collection(db, 'config'), where('tipo', '==', 'presupuesto')), s => S.presup = s.docs.map(d => ({ id: d.id.replace(/^pres_/, ''), ...d.data() })));
+  escuchar(query(collection(db, 'config'), where('tipo', '==', 'pendiente')), s => S.pend = s.docs.map(d => ({ id: d.id.replace(/^pend_/, ''), ...d.data() })));
   escuchar(collection(db, 'presupuestos_pub'), s => { S.pub = {}; s.docs.forEach(d => S.pub[d.id] = d.data()); });
   unsubs.push(onSnapshot(doc(db, 'config', 'presCat'), s => { S.presCat = s.exists() ? { mo: [], mat: [], ...s.data() } : { mo: [], mat: [] }; }, () => {}));
   const mes = hoyISO().slice(0, 7) + '-01';
@@ -98,9 +99,9 @@ let pend = 0;
 function pintar() { if (pend) return; pend = requestAnimationFrame(() => { pend = 0; dibujar(); }); }
 function dibujar() {
   if (!S.tec) return;
-  document.querySelectorAll('#nav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === (['cliente', 'nuevoCliente', 'clientes'].includes(S.vista) ? 'clientes' : ['equipo', 'equipos', 'nuevoService', 'clave'].includes(S.vista) ? (S.vista === 'equipos' ? 'inicio' : 'clientes') : S.vista === 'presupuesto' ? 'presupuestos' : S.vista)));
+  document.querySelectorAll('#nav [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === (['cliente', 'nuevoCliente', 'clientes'].includes(S.vista) ? 'clientes' : ['equipo', 'equipos', 'nuevoService', 'clave'].includes(S.vista) ? (S.vista === 'equipos' ? 'inicio' : 'clientes') : S.vista === 'presupuesto' ? 'presupuestos' : S.vista === 'pendEdit' ? 'pendientes' : S.vista)));
   $('off').hidden = navigator.onLine;
-  const V = { inicio: vInicio, clientes: vClientes, cliente: vCliente, nuevoCliente: vNuevoCliente, equipo: vEquipo, nuevoService: vNuevoService, clave: vClave, mant: vMant, cobros: vCobros, presupuestos: vPresupuestos, presupuesto: vPresupuesto, stickers: vStickers, enviados: vEnviados, equipos: vEquipos, config: vConfig, info: vInfo };
+  const V = { inicio: vInicio, clientes: vClientes, cliente: vCliente, nuevoCliente: vNuevoCliente, equipo: vEquipo, nuevoService: vNuevoService, clave: vClave, mant: vMant, cobros: vCobros, presupuestos: vPresupuestos, presupuesto: vPresupuesto, pendientes: vPendientes, pendEdit: vPendEdit, stickers: vStickers, enviados: vEnviados, equipos: vEquipos, config: vConfig, info: vInfo };
   $('app').innerHTML = (S.msg ? '<div class="aviso">' + esc(S.msg) + '</div>' : '') + (V[S.vista] || vInicio)();
   if (S.vista === 'nuevoService') actualizarDetalle();
 }
@@ -688,7 +689,7 @@ async function modeloIA() {
 async function pedirIA(prompt, b64, mime) {
   const ms = await modeloIA(); let r, ult;
   for (const m of ms) {
-    try { r = await Promise.race([m.generateContent([prompt, { inlineData: { data: b64, mimeType: mime } }]), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 45000))]); break; }
+    try { r = await Promise.race([m.generateContent(b64 ? [prompt, { inlineData: { data: b64, mimeType: mime } }] : [prompt]), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 45000))]); break; }
     catch (e) { ult = e; if (!/\b(404|429|500|503)\b|demand|overloaded|unavailable|timeout|no longer/i.test(String(e && e.message || e))) throw e; }
   }
   if (!r) throw ult;
@@ -850,3 +851,155 @@ async function presPdfListo(p, solo) {
     };
   } catch (e) { b.textContent = 'No se pudo armar el PDF — Cerrar y reintentar'; }
 }
+
+// ===== Pendientes: la IA lee el chat de WhatsApp y arma el listado de clientes =====
+const normTxt = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const esNegocio = q => /service hogar|mauri|bruno|belgrano/i.test(q);
+const esNumero = q => /^[+\d][\d\s+()-]{8,}$/.test(q);
+function parseChat(texto) {
+  const re1 = /^[‎‏]*\[(\d{1,2})\/(\d{1,2})\/(\d{2,4}),?\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*(?:([ap])\.?\s?m\.?)?\]\s*/i;
+  const re2 = /^[‎‏]*(\d{1,2})\/(\d{1,2})\/(\d{2,4}),?\s+(\d{1,2}):(\d{2})\s*(?:([ap])\.?\s?m\.?)?\s*-\s/i;
+  const msgs = [];
+  for (const ln0 of String(texto).split(/\r?\n/)) {
+    const ln = ln0.replace(/[‎‏]/g, ''), m = ln.match(re1) || ln.match(re2);
+    if (m) {
+      let y = +m[3]; if (y < 100) y += 2000; let h = +m[4]; const ap = (m[6] || '').toLowerCase();
+      if (ap === 'p' && h < 12) h += 12; if (ap === 'a' && h === 12) h = 0;
+      const ts = y + '-' + String(+m[2]).padStart(2, '0') + '-' + String(+m[1]).padStart(2, '0') + 'T' + String(h).padStart(2, '0') + ':' + m[5];
+      const resto = ln.slice(m[0].length), i = resto.indexOf(': ');
+      msgs.push({ ts, quien: i > 0 ? resto.slice(0, i).replace(/^[~\s]+/, '').trim() : '', lineas: [ln] });
+    } else if (msgs.length) msgs[msgs.length - 1].lineas.push(ln);
+  }
+  return msgs;
+}
+async function leerZip(buf) {
+  const v = new DataView(buf), u8 = new Uint8Array(buf);
+  let e = -1; for (let i = u8.length - 22; i >= Math.max(0, u8.length - 70000); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('No se pudo abrir el zip.');
+  const n = v.getUint16(e + 10, true); let p = v.getUint32(e + 16, true), mejor = null;
+  for (let k = 0; k < n; k++) {
+    if (v.getUint32(p, true) !== 0x02014b50) break;
+    const met = v.getUint16(p + 10, true), cs = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), el = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), lh = v.getUint32(p + 42, true);
+    const nombre = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl));
+    if (/\.txt$/i.test(nombre) && (!mejor || /_chat\.txt$/i.test(nombre))) mejor = { met, cs, lh };
+    p += 46 + nl + el + cl;
+  }
+  if (!mejor) throw new Error('El zip no trae el chat.');
+  const ini = mejor.lh + 30 + v.getUint16(mejor.lh + 26, true) + v.getUint16(mejor.lh + 28, true), datos = u8.subarray(ini, ini + mejor.cs);
+  if (mejor.met === 0) return new TextDecoder().decode(datos);
+  if (mejor.met !== 8 || typeof DecompressionStream === 'undefined') throw new Error('Este celu no puede abrir el zip. Pegá el texto.');
+  return await new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+}
+function promptPend(chat, ex) {
+  const dia = DIAS[new Date().getDay()];
+  const act = ex ? ' DATOS ACTUALES de este cliente (el técnico pudo corregirlos a mano; respetalos salvo que los mensajes digan otra cosa): ' + JSON.stringify({ nombre: ex.nombre, que_hacer: ex.que, equipo: ex.equipo, direccion: ex.dir, visita_fecha: ex.fecha, visita_hora: ex.hora, presupuesto: ex.pres, notas: ex.notas, antes: ex.antes }) + '.' : '';
+  return 'Sos el asistente de un técnico de electrodomésticos de Buenos Aires, Argentina. Abajo hay mensajes de un chat de WhatsApp entre el técnico (aparece como "Mauri", "Service Hogar Belgrano" o similar) y un cliente. Leé todo y sacá los datos del trabajo pendiente de este cliente. Hoy es ' + dia + ' ' + hoyISO() + '. Cada mensaje trae su fecha: resolvé "mañana", "el martes" o "la semana que viene" respecto de la fecha de ESE mensaje y devolvé fechas absolutas.' + act +
+    ' Respondé SOLO un JSON con estas claves: "nombre" (del cliente, sin símbolos), "que_hacer" (qué hay que hacer ahora, corto), "equipo" (marca y tipo, corto), "direccion" (la más reciente y vigente para ir: calle, altura, piso y depto; "" si no la dio), "direccion_dudosa" (true si aparecen dos o más direcciones distintas y no queda claro cuál es la de la visita), "otras_direcciones" (lista de otras direcciones mencionadas, cada una con una aclaración corta, ej. "casa de la hija"), "visita_fecha" (YYYY-MM-DD de la visita acordada, o ""), "visita_hora" (texto, ej. "14 a 15", o ""), "presupuesto" (texto, ej. "$120.000 a $140.000, a confirmar", o ""), "notas" (quién recibe, cómo paga y otros datos útiles, corto), "por_contestar" (si el último mensaje del cliente tiene una pregunta o pedido sin responder, resumilo con su fecha; si no, ""), "antes" (trabajos anteriores ya hechos, con fecha, o ""), "cerrado" (true si el trabajo ya se hizo y no queda nada pendiente). Los audios y las fotos no se ven en el texto: no inventes nada que no esté escrito. Si un dato no aparece, dejalo vacío.\n\nCHAT:\n' + chat;
+}
+function guardarPend(r, ex, tel, nombreChat, ult) {
+  const hoy = hoyISO(), s = x => String(x == null ? '' : x).trim(), cambios = [];
+  const id = ex ? ex.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const dir = s(r.direccion) || (ex && ex.dir) || '';
+  let dirs = (ex && ex.direcciones) || [], conf = !!r.direccion_dudosa, prev = (ex && ex.dirPrev) || '';
+  if (ex && ex.dir && s(r.direccion) && normTxt(ex.dir) !== normTxt(r.direccion)) { dirs = [{ dir: ex.dir, hasta: hoy }, ...dirs].slice(0, 6); conf = true; prev = ex.dir; cambios.push('dirección'); }
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(s(r.visita_fecha)) ? s(r.visita_fecha) : '';
+  const d = {
+    tipo: 'pendiente', tecnico: ex ? ex.tecnico : S.tec.nombre,
+    nombre: s(r.nombre) || (ex && ex.nombre) || nombreChat || 'Sin nombre', tel: tel || (ex && ex.tel) || '',
+    que: s(r.que_hacer) || (ex && ex.que) || '', equipo: s(r.equipo) || (ex && ex.equipo) || '',
+    dir, direcciones: dirs, confirmarDir: conf, dirPrev: conf ? prev : '', otrasDir: Array.isArray(r.otras_direcciones) ? r.otras_direcciones.slice(0, 4).map(s).filter(Boolean) : [],
+    fecha: iso || (ex && ex.fecha) || '', hora: s(r.visita_hora) || (ex && ex.hora) || '',
+    pres: s(r.presupuesto) || (ex && ex.pres) || '', notas: s(r.notas) || (ex && ex.notas) || '',
+    porContestar: s(r.por_contestar), antes: s(r.antes) || (ex && ex.antes) || '', cerrado: !!r.cerrado,
+    ultMsg: ult || (ex && ex.ultMsg) || '', actualizado: Date.now(), creado: ex ? (ex.creado || Date.now()) : Date.now()
+  };
+  if (ex) { if (d.que !== ex.que) cambios.push('qué hacer'); if (d.fecha !== ex.fecha || d.hora !== ex.hora) cambios.push('fecha de visita'); if (d.pres !== ex.pres) cambios.push('presupuesto'); }
+  setDoc(doc(db, 'config', 'pend_' + id), d).catch(() => {});
+  const i = S.pend.findIndex(x => x.id === id); const loc = { id, ...d }; if (i >= 0) S.pend[i] = loc; else S.pend.push(loc);
+  return { nombre: d.nombre, nuevo: !ex, cambios };
+}
+function fechaVisita(iso, hora) {
+  if (!iso) return '';
+  const h = hoyISO(); let t;
+  if (iso === h) t = 'Hoy'; else if (iso === addDias(h, 1)) t = 'Mañana';
+  else { const dd = DIAS[new Date(iso + 'T12:00:00').getDay()]; t = dd.charAt(0).toUpperCase() + dd.slice(1, 3) + ' ' + iso.slice(8) + '/' + iso.slice(5, 7); }
+  return t + (hora ? ', ' + hora : '');
+}
+function vPendientes() {
+  const g = S.pg || {};
+  const l = S.pend.filter(p => S.filtro === 'todos' || p.tecnico === S.tec.nombre).sort((a, b) => (a.fecha || '9999').localeCompare(b.fecha || '9999') || (b.actualizado || 0) - (a.actualizado || 0));
+  const fila = (k, v) => v ? '<tr><td class="pk">' + k + '</td><td>' + esc(v) + '</td></tr>' : '';
+  const card = p => '<div class="card"><div class="top"><div><b>' + esc(p.nombre) + '</b><br><small>' + (p.tel ? esc(verTel(p.tel)) : 'Sin teléfono') + (S.filtro === 'todos' ? ' · ' + esc(p.tecnico) : '') + '</small></div>' + (p.fecha ? '<span class="pbad f">' + esc(fechaVisita(p.fecha, p.hora)) + '</span>' : '<span class="pbad">Sin fecha</span>') + '</div>' +
+    '<table class="ptab">' + fila('Qué hacer', p.que) + fila('Equipo', p.equipo) + fila('Dirección', p.dir || 'Falta pedirla') + fila('Presupuesto', p.pres) + fila('Nota', p.notas) + fila('Antes', p.antes) + '</table>' +
+    (p.porContestar ? '<div class="aviso">Te falta contestar: ' + esc(p.porContestar) + '</div>' : '') +
+    (p.confirmarDir ? '<div class="aviso">Hay más de una dirección' + (p.dirPrev ? ': ahora ' + esc(p.dir) + ', antes ' + esc(p.dirPrev) : (p.otrasDir && p.otrasDir.length ? ': ' + p.otrasDir.map(esc).join(' · ') : '')) + '. Confirmá cuál es.<br><button class="chico sec" data-acc="pendDirOk" data-id="' + p.id + '">Está bien</button></div>' : '') +
+    (p.cerrado ? '<div class="aviso">Parece que ya está hecho. Si es así, borralo con el botón de abajo.</div>' : '') +
+    '<div class="atajos">' + (p.tel ? '<a class="btnl" href="https://wa.me/' + esc(p.tel) + '" target="_blank" rel="noopener">Abrir chat</a>' : '') + (p.dir ? '<a class="btnl" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.dir + ', Buenos Aires') + '" target="_blank" rel="noopener">Mapa</a>' : '') + '<button class="chico sec" data-acc="pendEditar" data-id="' + p.id + '">Editar</button><button class="chico sec" data-acc="pendBorrar" data-id="' + p.id + '">Hecho, borrar</button></div></div>';
+  return '<div class="top"><h1>Pendientes</h1>' + filtroHTML() + '</div>' +
+    '<div class="card"><b>Agregar o actualizar un cliente</b><small>En WhatsApp: abrí el chat, tocá el nombre, Exportar chat, Sin archivos y Copiar. Pegalo acá.</small>' +
+    '<textarea id="pegChat" rows="5" placeholder="Pegá acá el chat">' + esc(S.pegChat || '') + '</textarea>' +
+    '<input id="pegTel" inputmode="tel" placeholder="Teléfono del cliente (si no aparece en el chat)" value="' + esc(S.pegTel || '') + '">' +
+    '<button class="prim grande"' + (g.busy ? ' disabled' : '') + ' data-acc="pendLeer">' + (g.busy ? 'Leyendo el chat…' : 'Leer chat y guardar') + '</button>' +
+    '<small>O elegí el archivo exportado (.txt o .zip):</small><input type="file" id="pegArch" accept=".txt,.zip,text/plain,application/zip">' +
+    (g.msg ? '<p class="' + (g.ok ? '' : 'err') + '">' + esc(g.msg) + '</p>' : '') + '</div>' +
+    (l.length ? l.map(card).join('') : '<div class="card"><small>Todavía no hay pendientes. Pegá un chat para armar el primero.</small></div>');
+}
+function vPendEdit() {
+  const p = S.pend.find(x => x.id === (S.p && S.p.id)); if (!p) return '<div class="card"><small>No se encontró.</small></div>';
+  const c = (id, et, val, tipo) => '<label>' + et + '</label><input id="' + id + '"' + (tipo ? ' type="' + tipo + '"' : '') + ' value="' + esc(val || '') + '">';
+  return '<div class="top"><h1>Editar pendiente</h1></div><div class="card">' + c('pe_nombre', 'Nombre', p.nombre) + c('pe_tel', 'Teléfono', p.tel ? verTel(p.tel) : '', 'tel') + c('pe_que', 'Qué hacer', p.que) + c('pe_equipo', 'Equipo', p.equipo) + c('pe_dir', 'Dirección', p.dir) + c('pe_fecha', 'Fecha de la visita', p.fecha, 'date') + c('pe_hora', 'Horario', p.hora) + c('pe_pres', 'Presupuesto', p.pres) + c('pe_notas', 'Nota', p.notas) +
+    '<div class="atajos"><button class="prim" data-acc="pendGuardar" data-id="' + p.id + '">Guardar</button><button class="sec" data-nav="pendientes">Cancelar</button></div></div>';
+}
+Object.assign(ACC, {
+  pendLeer: async () => {
+    const g = S.pg = S.pg || {}; if (g.busy) return;
+    const texto = (S.pegChat || '').trim();
+    if (texto.length < 30) { g.msg = 'Pegá primero el chat.'; g.ok = false; pintar(); return; }
+    const msgs = parseChat(texto), quien = {};
+    msgs.forEach(m => { if (m.quien && !esNegocio(m.quien)) quien[m.quien] = (quien[m.quien] || 0) + 1; });
+    const top = Object.entries(quien).sort((a, b) => b[1] - a[1])[0], sender = top ? top[0] : '';
+    let tel = limpiarTel(S.pegTel || ''); if (!tel && esNumero(sender)) tel = limpiarTel(sender);
+    const nombreChat = sender && !esNumero(sender) ? sender : '';
+    const ex = S.pend.find(p => (tel && p.tel === tel) || (nombreChat && normTxt(p.nombre) === normTxt(nombreChat)));
+    const ult = msgs.reduce((a, m) => m.ts > a ? m.ts : a, '');
+    let cuerpo = texto;
+    if (ex && ex.ultMsg && msgs.length) {
+      const nuevos = msgs.filter(m => m.ts > ex.ultMsg);
+      if (!nuevos.length) { g.msg = 'No hay mensajes nuevos de ' + ex.nombre + ' desde la última vez.'; g.ok = true; pintar(); return; }
+      cuerpo = nuevos.map(m => m.lineas.join('\n')).join('\n');
+    }
+    if (cuerpo.length > 120000) cuerpo = cuerpo.slice(-120000);
+    g.busy = true; g.msg = ''; pintar();
+    try {
+      const r = await pedirIA(promptPend(cuerpo, ex));
+      const res = guardarPend(r, ex, tel, nombreChat, ult);
+      S.pegChat = ''; S.pegTel = ''; g.ok = true;
+      g.msg = res.nuevo ? 'Listo, agregué a ' + res.nombre + '.' : 'Actualicé a ' + res.nombre + (res.cambios.length ? ': cambió ' + res.cambios.join(', ') + '.' : ': sin cambios importantes.');
+    } catch (e) { g.msg = errIA(e); g.ok = false; }
+    g.busy = false; pintar();
+  },
+  pendEditar: el => ir('pendEdit', { id: el.dataset.id }),
+  pendDirOk: el => { const p = S.pend.find(x => x.id === el.dataset.id); if (!p) return; p.confirmarDir = false; setDoc(doc(db, 'config', 'pend_' + p.id), { confirmarDir: false }, { merge: true }).catch(() => {}); pintar(); },
+  pendBorrar: el => { const p = S.pend.find(x => x.id === el.dataset.id); if (!p || !confirm('¿Ya está hecho? Se borra ' + p.nombre + ' de la lista y no se puede deshacer.')) return; deleteDoc(doc(db, 'config', 'pend_' + p.id)).catch(() => {}); S.pend = S.pend.filter(x => x.id !== p.id); pintar(); },
+  pendGuardar: el => {
+    const id = el.dataset.id, tel = limpiarTel(lee('pe_tel'));
+    const d = { nombre: lee('pe_nombre') || 'Sin nombre', tel: tel || '', que: lee('pe_que'), equipo: lee('pe_equipo'), dir: lee('pe_dir'), fecha: lee('pe_fecha'), hora: lee('pe_hora'), pres: lee('pe_pres'), notas: lee('pe_notas'), confirmarDir: false, actualizado: Date.now() };
+    const p = S.pend.find(x => x.id === id); if (p) Object.assign(p, d);
+    setDoc(doc(db, 'config', 'pend_' + id), d, { merge: true }).catch(() => {});
+    S.pg = { msg: 'Guardado.', ok: true }; ir('pendientes');
+  }
+});
+document.addEventListener('input', ev => { const t = ev.target; if (t.id === 'pegChat') S.pegChat = t.value; else if (t.id === 'pegTel') S.pegTel = t.value; });
+document.addEventListener('change', async ev => {
+  const t = ev.target; if (!t || t.id !== 'pegArch') return;
+  const f = t.files && t.files[0]; if (!f) return; const g = S.pg = S.pg || {};
+  g.msg = 'Leyendo el archivo…'; g.ok = true; pintar();
+  try {
+    const txt = /\.zip$/i.test(f.name) ? await leerZip(await f.arrayBuffer()) : await f.text();
+    const num = (f.name.match(/\d[\d_\s-]{9,}\d/) || [''])[0].replace(/\D/g, '');
+    S.pegChat = txt; if (num && limpiarTel(num)) S.pegTel = limpiarTel(num);
+    g.msg = 'Archivo cargado. Tocá "Leer chat y guardar".'; g.ok = true;
+  } catch (e) { g.msg = 'No se pudo leer el archivo (' + (e && e.message || 'error') + '). Probá pegando el texto.'; g.ok = false; }
+  pintar();
+});

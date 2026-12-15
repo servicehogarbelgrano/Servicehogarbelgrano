@@ -155,3 +155,6 @@ label.fbt{display:inline-block;border:1.5px solid var(--color);color:var(--color
 #app .etq{margin:10px 0 4px}#app .etq button{width:100%}#app .etq p{margin:6px 0 0}
 
 #app,#comp,#pcard,.pres{overflow-wrap:anywhere}
+.ptab{width:100%;font-size:.86rem;margin-top:6px;border-collapse:collapse}.ptab td{padding:3px 0;vertical-align:top}.ptab .pk{color:var(--gris);width:84px}
+.pbad{font-size:.75rem;padding:4px 9px;border-radius:8px;background:var(--linea);color:var(--gris);white-space:nowrap}.pbad.f{background:#dbeafe;color:#1e3a8a}
+.btnl{display:inline-block;margin:4px 6px 4px 0;padding:8px 12px;border:1.5px solid var(--linea);border-radius:10px;color:var(--color);text-decoration:none;font-size:.85rem}
