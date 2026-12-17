@@ -36,11 +36,11 @@ $('entrar').onclick = async () => {
 onAuthStateChanged(auth, u => {
   unsubs.forEach(f => f()); unsubs = [];
   S.user = u;
-  if (!u) { try { localStorage.removeItem('shSesion'); } catch (_) {} document.documentElement.classList.remove('sesion'); $('login').hidden = false; $('app').hidden = true; $('rail').hidden = true; menuCerrar(); return; }
+  if (!u) { try { localStorage.removeItem('shSesion'); } catch (_) {} document.documentElement.classList.remove('sesion'); $('login').hidden = false; $('app').hidden = true; $('asa').hidden = true; menuCerrar(); return; }
   const mail = (u.email || '').toLowerCase();
   S.tec = TECNICOS[mail] || null;
   if (!S.tec) { $('lerr').textContent = 'Este mail (' + mail + ') no está habilitado.'; signOut(auth); return; }
-  try { localStorage.setItem('shSesion', '1'); } catch (_) {} $('login').hidden = true; $('app').hidden = false; $('rail').hidden = false; dibujarMenu();
+  try { localStorage.setItem('shSesion', '1'); } catch (_) {} $('login').hidden = true; $('app').hidden = false; $('asa').hidden = false; dibujarMenu();
   S.filtro = 'mine'; iniciar();
 });
 
@@ -329,31 +329,48 @@ function vInfo() {
 }
 
 // ---------- menú lateral (riel + panel de vidrio) ----------
+const IC = {
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5"/><path d="M12 18v.01"/>',
+  pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c3 0 4.5 2 4.5 5"/>',
+  file: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/><path d="M9 13h7M9 17h7"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+  list: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h4"/>',
+  mach: '<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="14" r="3.5"/><path d="M8 7h.01M11 7h.01"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M15 9.5c-.6-1-1.7-1.5-3-1.5-1.6 0-2.8.8-2.8 2s1.2 1.7 2.8 2 2.8.8 2.8 2-1.2 2-2.8 2c-1.3 0-2.5-.5-3-1.5"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'
+};
+const svg = k => '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg>';
+const grad = c => 'background:linear-gradient(150deg,' + c[0] + ',' + c[1] + ')';
 const MENU = [
-  { id: 'clientes', n: 'Clientes', i: '👥', v: 'clientes' },
-  { id: 'presupuestos', n: 'Presupuestos', i: '🧾', v: 'presupuestos' },
-  { id: 'mant', n: 'Mensajes', i: '💬', v: 'mant' },
-  { id: 'pendientes', n: 'Pendientes', i: '📋', v: 'pendientes' },
-  { id: 'equipos', n: 'Equipos', i: '🔧', v: 'equipos' },
-  { id: 'cobros', n: 'Cobros', i: '💲', v: 'cobros' },
-  { id: 'codigos', n: 'Códigos de error', i: '⚠️', v: 'codigos' },
-  { id: 'sensores', n: 'Sensores', i: '🌡️', v: 'sensores' },
-  { id: 'seguridad', n: 'Seguridad', i: '🔒', v: 'seguridad' }
+  { id: 'codigos', n: 'Códigos de error', ic: 'warn', c: ['#ffb62e', '#f08400'], v: 'codigos' },
+  { id: 'sensores', n: 'Sensores', ic: 'pulse', c: ['#b095ff', '#7a3df0'], v: 'sensores' },
+  { id: 'clientes', n: 'Clientes', ic: 'users', c: ['#69a8ff', '#2f6df0'], v: 'clientes' },
+  { id: 'presupuestos', n: 'Presupuestos', ic: 'file', c: ['#3fdcab', '#0fa57c'], v: 'presupuestos' },
+  { id: 'mant', n: 'Mensajes', ic: 'chat', c: ['#ff8a7a', '#e5484d'], v: 'mant' },
+  { id: 'pendientes', n: 'Pendientes', ic: 'list', c: ['#8f98ff', '#4f46e5'], v: 'pendientes' },
+  { id: 'equipos', n: 'Equipos', ic: 'mach', c: ['#9fb0c4', '#5d6b7e'], v: 'equipos' },
+  { id: 'cobros', n: 'Cobros', ic: 'coin', c: ['#86e05f', '#37a312'], v: 'cobros' },
+  { id: 'seguridad', n: 'Seguridad', ic: 'lock', c: ['#5b6676', '#1f2937'], v: 'seguridad' }
 ];
-const MENU_INI = { vis: {}, pin: { clientes: 1, presupuestos: 1, mant: 1, codigos: 1, sensores: 1 }, orden: MENU.map(m => m.id) };
-let cfgMenu = (() => { try { const c = JSON.parse(localStorage.getItem('cfgMenuBarra') || 'null'); if (c) return { vis: c.vis || {}, pin: c.pin || MENU_INI.pin, orden: MENU.map(m => m.id).sort((a, b) => ((c.orden || []).indexOf(a) + 1 || 99) - ((c.orden || []).indexOf(b) + 1 || 99)) }; } catch (_) {} return JSON.parse(JSON.stringify(MENU_INI)); })();
-const guardarMenu = () => { try { localStorage.setItem('cfgMenuBarra', JSON.stringify(cfgMenu)); } catch (_) {} };
+const MENU_INI = { vis: {}, pin: { codigos: 1, sensores: 1, clientes: 1, presupuestos: 1, mant: 1, pendientes: 1 }, orden: MENU.map(m => m.id) };
+let cfgMenu = (() => { try { const c = JSON.parse(localStorage.getItem('cfgMenuBarra2') || 'null'); if (c) return { vis: c.vis || {}, pin: c.pin || MENU_INI.pin, orden: MENU.map(m => m.id).sort((a, b) => ((c.orden || []).indexOf(a) + 1 || 99) - ((c.orden || []).indexOf(b) + 1 || 99)) }; } catch (_) {} return JSON.parse(JSON.stringify(MENU_INI)); })();
+const guardarMenu = () => { try { localStorage.setItem('cfgMenuBarra2', JSON.stringify(cfgMenu)); } catch (_) {} };
 const menuItems = () => cfgMenu.orden.map(id => MENU.find(m => m.id === id)).filter(m => m && cfgMenu.vis[m.id] !== false);
+const bdg = m => m.id === 'mant' ? '<em class="bd" data-badge="mant" hidden></em>' : '';
+const fila = (nav, acc, c, ic, n) => '<button class="mrow" ' + (nav ? 'data-nav="' + nav + '"' : 'data-acc="' + acc + '"') + '><span class="ri" style="' + grad(c) + '">' + svg(ic) + '</span><b>' + n + '</b><u>›</u></button>';
 function dibujarMenu() {
-  const its = menuItems();
-  $('rail').innerHTML = '<button class="rb" data-mnu="alternar" aria-label="Abrir menú">☰</button>' +
-    '<button class="rb" data-nav="inicio" aria-label="Inicio">🏠</button>' +
-    its.filter(m => cfgMenu.pin[m.id]).map(m => '<button class="rb" data-nav="' + m.v + '" aria-label="' + m.n + '" title="' + m.n + '">' + m.i + (m.id === 'mant' ? '<em class="bd" data-badge="mant" hidden></em>' : '') + '</button>').join('') +
-    '<span class="rsp"></span><button class="rb" data-nav="nuevo" aria-label="Nuevo cliente">＋</button><button class="rb" data-nav="config" aria-label="Configuración">⚙</button>';
-  $('menuPanel').innerHTML = '<div class="mp-top"><img src="' + esc(NEGOCIO.logo) + '" alt="" width="40" height="40"><div><b>' + esc(NEGOCIO.nombre) + '</b><small>' + (S.tec ? esc(S.tec.nombre) : '') + '</small></div><button class="mp-x" data-mnu="cerrar" aria-label="Cerrar">✕</button></div>' +
-    '<div class="mp-big"><button data-nav="inicio" class="mp-b">🏠<span>Inicio</span></button><button data-nav="nuevo" class="mp-b mas">＋<span>Nuevo cliente</span></button></div>' +
-    '<div class="mp-grid">' + its.map(m => '<button class="mp-sq" data-nav="' + m.v + '"><i>' + m.i + '</i><span>' + m.n + '</span>' + (m.id === 'mant' ? '<em class="bd" data-badge="mant" hidden></em>' : '') + '</button>').join('') + '</div>' +
-    '<div class="mp-pie"><button class="mp-sq chico" data-nav="config"><i>⚙</i><span>Configuración</span></button><small>Los cuadrados se editan en Configuración</small></div>';
+  const its = menuItems(), fijos = its.filter(m => cfgMenu.pin[m.id]), resto = its.filter(m => !cfgMenu.pin[m.id]);
+  $('menuPanel').innerHTML = '<div class="mp-top"><img src="' + esc(NEGOCIO.logo) + '" alt="" width="44" height="44"><div><b>' + esc(NEGOCIO.nombre) + '</b><small>' + (S.tec ? 'Hola, ' + esc(S.tec.nombre) : '') + '</small></div><button class="mp-x" data-mnu="cerrar" aria-label="Cerrar">✕</button></div>' +
+    '<div class="mp-card"><div class="mp-grid">' + fijos.map(m => '<button class="tile" data-nav="' + m.v + '"><span class="tl" style="' + grad(m.c) + '">' + svg(m.ic) + '<s class="st">★</s>' + bdg(m) + '</span><b>' + m.n + '</b></button>').join('') + '</div>' +
+    '<small class="mp-nota">Los ★ son tus cuadrados. Se cambian en Configuración → Menú lateral.</small></div>' +
+    '<div class="mp-sec">Tu trabajo</div><div class="mp-card lista">' +
+    fila('inicio', '', ['#69a8ff', '#2f6df0'], 'home', 'Inicio') + fila('nuevo', '', ['#3fdcab', '#0fa57c'], 'plus', 'Nuevo cliente') + fila('', 'nuevoPres', ['#ffb62e', '#f08400'], 'file', 'Nuevo presupuesto') +
+    resto.map(m => fila(m.v, '', m.c, m.ic, m.n)).join('') + '</div>' +
+    '<div class="mp-sec">Cuenta</div><div class="mp-card lista">' + fila('config', '', ['#8b95a5', '#4b5563'], 'gear', 'Configuración') + '</div>';
   $('menuPanel').hidden = false; $('menuVelo').hidden = false; marcarMenu();
 }
 function marcarMenu() {
@@ -361,15 +378,15 @@ function marcarMenu() {
   document.querySelectorAll('[data-badge="mant"]').forEach(b => { b.textContent = n; b.hidden = !n; });
 }
 const panelAbierto = () => $('menuPanel').classList.contains('abierto');
-function menuAbrir() { $('menuPanel').classList.add('abierto'); $('menuVelo').classList.add('abierto'); }
-function menuCerrar() { $('menuPanel').classList.remove('abierto'); $('menuVelo').classList.remove('abierto'); }
+function menuAbrir() { $('menuPanel').classList.add('abierto'); $('menuVelo').classList.add('abierto'); $('asa').classList.add('abierto'); $('asa').textContent = '‹'; }
+function menuCerrar() { $('menuPanel').classList.remove('abierto'); $('menuVelo').classList.remove('abierto'); $('asa').classList.remove('abierto'); $('asa').textContent = '›'; }
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') menuCerrar(); });
 function cfgMenuHTML() {
   const sw = (a, id, on, t) => '<button class="sw' + (on ? ' on' : '') + '" role="switch" aria-checked="' + !!on + '" aria-label="' + t + '" data-acc="' + a + '" data-id="' + id + '"><i></i></button>';
   const ord = cfgMenu.orden;
-  return '<div class="fi"><small>Elegí qué cuadrados se ven en el panel, cuáles quedan fijos en la barra del costado y en qué orden.</small></div>' +
-    '<div class="fi mhead"><span></span><span class="mc">Panel</span><span class="mc">Barra</span><span class="mc">Orden</span></div>' +
-    ord.map((id, n) => { const m = MENU.find(x => x.id === id); return '<div class="fi mfila"><div class="ft"><b>' + m.i + ' ' + m.n + '</b></div><div class="mc">' + sw('mnuVis', id, cfgMenu.vis[id] !== false, 'Mostrar ' + m.n) + '</div><div class="mc">' + sw('mnuPin', id, !!cfgMenu.pin[id], 'Fijar ' + m.n) + '</div><div class="mc"><button class="flecha" data-acc="mnuUp" data-id="' + id + '"' + (n ? '' : ' disabled') + ' aria-label="Subir">↑</button><button class="flecha" data-acc="mnuDown" data-id="' + id + '"' + (n < ord.length - 1 ? '' : ' disabled') + ' aria-label="Bajar">↓</button></div></div>'; }).join('') +
+  return '<div class="fi"><small>Elegí qué se ve en el panel, cuáles son cuadrados grandes (★) y en qué orden. Lo que no es cuadrado aparece en la lista.</small></div>' +
+    '<div class="fi mhead"><span></span><span class="mc">Ver</span><span class="mc">★ Cuadrado</span><span class="mc">Orden</span></div>' +
+    ord.map((id, n) => { const m = MENU.find(x => x.id === id); return '<div class="fi mfila"><div class="ft mi"><span class="ri chiq" style="' + grad(m.c) + '">' + svg(m.ic) + '</span><b>' + m.n + '</b></div><div class="mc">' + sw('mnuVis', id, cfgMenu.vis[id] !== false, 'Mostrar ' + m.n) + '</div><div class="mc">' + sw('mnuPin', id, !!cfgMenu.pin[id], 'Fijar ' + m.n) + '</div><div class="mc"><button class="flecha" data-acc="mnuUp" data-id="' + id + '"' + (n ? '' : ' disabled') + ' aria-label="Subir">↑</button><button class="flecha" data-acc="mnuDown" data-id="' + id + '"' + (n < ord.length - 1 ? '' : ' disabled') + ' aria-label="Bajar">↓</button></div></div>'; }).join('') +
     '<div class="fi"><button class="lnk gris" data-acc="mnuReset">Volver al menú original</button></div>';
 }
 
@@ -750,7 +767,7 @@ document.addEventListener('click', ev => {
   const im = ev.target.closest && ev.target.closest('img[data-foto]'); if (im) { const o = document.createElement('div'); o.className = 'fgrande'; o.innerHTML = '<img src="' + im.src + '" alt=""><button type="button" class="fcerrar">✕ Cerrar</button>'; o.onclick = () => o.remove(); document.body.appendChild(o); return; }
   const mn = ev.target.closest('[data-mnu]'); if (mn) { const k = mn.dataset.mnu; if (k === 'abrir') menuAbrir(); else if (k === 'cerrar') menuCerrar(); else if (k === 'alternar') (panelAbierto() ? menuCerrar() : menuAbrir()); return; }
   const nav = ev.target.closest('[data-nav]'); if (nav && S.tec) { menuCerrar(); S.q = ''; const v = nav.dataset.nav; if (v === 'nuevo') { pickEq = ''; ir('nuevoCliente'); } else ir(v); return; }
-  const el = ev.target.closest('[data-acc]'); if (!el || el.closest('details')) return;
+  const el = ev.target.closest('[data-acc]'); if (!el || el.closest('details')) return; if (el.closest('#menuPanel')) menuCerrar();
   // evita doble toque (duplicados): ignora el mismo botón dentro de 900 ms
   const firma = el.dataset.acc + '|' + (el.dataset.id || '') + '|' + (el.dataset.i || '') + '|' + (el.dataset.n || '') + '|' + (el.dataset.v || '');
   if (firma === ultToque.f && Date.now() - ultToque.t < 900) return; ultToque = { f: firma, t: Date.now() };
@@ -764,7 +781,7 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', ev => { const k = ev.target.dataset && ev.target.dataset.cfg; if (k) guardarCfg({ [k]: +ev.target.value || 0 }); });
 // si ya hubo sesión en este celular, el menú aparece de una, sin esperar a Google
-if (document.documentElement.classList.contains('sesion')) { $('rail').hidden = false; dibujarMenu(); }
+if (document.documentElement.classList.contains('sesion')) { $('asa').hidden = false; dibujarMenu(); }
 if ('serviceWorker' in navigator) { /* sin service worker por ahora: Firestore ya guarda los datos en el celu */ }
 
 const parseMonto = v => { let t = String(v == null ? '' : v).replace(/[^\d.,]/g, ''); if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ''); else t = t.replace(',', '.'); const n = +t; return n > 0 ? n : 0; };
