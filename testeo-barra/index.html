@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es-AR" data-tema="auto">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.google.com https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://servicehogarbelgrano.com.ar https://lh3.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://service-hogar-panel.firebaseapp.com https://www.google.com https://www.recaptcha.net; frame-src https://service-hogar-panel.firebaseapp.com https://accounts.google.com https://apis.google.com https://www.google.com https://www.recaptcha.net; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b57d0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Panel Barra">
+<title>Panel barra (prueba) | Service Hogar Belgrano</title>
+<link rel="manifest" href="manifest.webmanifest">
+<script src="rapido.js"></script>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js">
+<link rel="icon" type="image/png" href="https://servicehogarbelgrano.com.ar/favicon.png">
+<link rel="apple-touch-icon" href="https://servicehogarbelgrano.com.ar/favicon.png">
+<link rel="stylesheet" href="estilos.css?v=202612171955">
+</head>
+<body>
+<div id="off" hidden>Sin internet: lo que cargues se guarda en el celu y se sube solo.</div>
+<header class="cab"><button class="hamb" id="hamb" data-mnu="abrir" aria-label="Menú">☰</button><span><img class="lg" src="https://servicehogarbelgrano.com.ar/logo-112.png" alt="" width="26" height="26"> Service Hogar Belgrano · <b>Panel (prueba)</b></span><button data-nav="config" aria-label="Configuración">⚙</button></header>
+
+<section id="login" class="login">
+  <div class="card">
+    <h1>Panel técnico</h1>
+    <p>Entrá con tu cuenta de Google. Solo pueden entrar los técnicos habilitados.</p>
+    <button id="entrar" class="prim grande">Entrar con Google</button>
+    <p class="err" id="lerr"></p>
+  </div>
+</section>
+
+<main id="app" hidden><div class="esq"><i></i><i></i><i></i></div></main>
+
+<div id="menuVelo" class="velo" data-mnu="cerrar" hidden></div>
+<aside id="rail" class="rail" hidden aria-label="Menú"></aside>
+<nav id="menuPanel" class="mpanel" hidden aria-label="Menú principal"></nav>
+<script type="module" src="app.js?v=202612171955"></script>
+<script src="arranque.js?v=202612171955"></script>
+</body>
+</html>
