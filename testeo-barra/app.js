@@ -429,8 +429,10 @@ function vCodigos() {
 function codBuscar() {
   const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/0/g, 'O').replace(/1/g, 'I').replace(/5/g, 'S');
   const e = $('cE').value, m = $('cM').value, q = norm($('cQ').value), out = $('cRes');
-  if (!q) { out.innerHTML = '<p class="vacio">Escribí el código para ver qué significa.</p>'; return; }
   const base = CODDATA.filter(x => (!e || x.e === e) && (!m || x.m.includes(m)));
+  const EQN0 = { aire: 'Aire', heladera: 'Heladera', lavarropas: 'Lavarropas', lavavajillas: 'Lavavajillas' };
+  if (!q && !e && !m) { out.innerHTML = '<p class="vacio">Elegí equipo y marca, o escribí el código.</p>'; return; }
+  if (!q) { out.innerHTML = '<small>' + base.length + ' grupos de códigos. Tocá para leer.</small>' + base.map(x => '<div class="card"><small>' + EQN0[x.e] + ' · ' + x.m.map(esc).join(', ') + '</small><h2>' + x.c.map(esc).join(' · ') + '</h2><p>' + esc(x.t) + '</p>' + (x.s ? '<small class="priv">' + esc(x.s) + '</small>' : '') + '</div>').join(''); return; }
   const exa = base.filter(x => x.c.some(c => norm(c) === q));
   const l = (exa.length ? exa : base.filter(x => x.c.some(c => norm(c).includes(q)))).slice(0, 12);
   const EQN = { aire: 'Aire', heladera: 'Heladera', lavarropas: 'Lavarropas', lavavajillas: 'Lavavajillas' };
