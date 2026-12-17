@@ -423,13 +423,17 @@ function vSensores() {
 let CODDATA = null;
 const BRC = { BGH: '#1b3a8c', Surrey: '#111', Midea: '#0aa5e9', Carrier: '#0b2a6f', LG: '#a50034', Samsung: '#1428a0', Philco: '#111', Noblex: '#222', Hisense: '#00a89d', TCL: '#e60012', Gree: '#00963f', Hitachi: '#111', Daikin: '#0097e0', Mitsubishi: '#d6001c', Fujitsu: '#d6001c', Panasonic: '#0041c0', Toshiba: '#e60012', Sanyo: '#d6001c', 'Ken Brown': '#c2410c', Electrolux: '#1b3a8c', Whirlpool: '#d4a000', Drean: '#0b57d0', Candy: '#e60012', Balay: '#d6001c', Bosch: '#c8102e', Siemens: '#009999' };
 const EQCOD = [['', 'Todos'], ['aire', '❄️ Aire'], ['heladera', '🧊 Heladera'], ['lavarropas', '🫧 Lavarropas'], ['lavavajillas', '🍽️ Lavavajillas']];
+function marcasHTML(e) {
+  const l = CODDATA.filter(x => !e || x.e === e), marcas = [...new Set(l.flatMap(c => c.m))].sort();
+  return marcas.map(m => '<button type="button" class="marca" data-acc="codSel" data-k="cM" data-v="' + esc(m) + '" style="color:' + (BRC[m] || '#334') + '">' + esc(m) + '<small>' + l.filter(x => x.m.includes(m)).length + '</small></button>').join('');
+}
 function vCodigos() {
   if (!CODDATA) { import('./codigos-datos.js?v=1').then(m => { CODDATA = m.CODIGOS; $('app').dataset.v = ''; pintar(); }).catch(() => { S.msg = 'No se pudieron cargar los códigos.'; pintar(); }); return '<div class="top"><h1>Códigos de error</h1></div><p class="vacio">Cargando…</p>'; }
   const marcas = [...new Set(CODDATA.flatMap(c => c.m))].sort();
   const n = m => CODDATA.filter(x => x.m.includes(m)).length;
   return '<div class="top"><h1>Códigos de error</h1><small>' + marcas.length + ' marcas · ' + CODDATA.length + ' grupos</small></div><div id="herr"><div class="card"><label>¿Qué código muestra el equipo?</label><input id="cQ" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Ej: E1, CH05, P4"><input type="hidden" id="cE" value=""><input type="hidden" id="cM" value="">' +
     '<label>Equipo</label><div class="chips" id="cEq">' + EQCOD.map(([v, nn], i) => '<button type="button" class="chip2' + (i ? '' : ' on') + '" data-acc="codSel" data-k="cE" data-v="' + v + '">' + nn + '</button>').join('') + '</div>' +
-    '<label>O elegí la marca: el mismo código cambia de una marca a otra</label><div class="marcas" id="cMa">' + marcas.map(m => '<button type="button" class="marca" data-acc="codSel" data-k="cM" data-v="' + esc(m) + '" style="color:' + (BRC[m] || '#334') + '">' + esc(m) + '<small>' + n(m) + '</small></button>').join('') + '</div></div><div id="cRes"></div></div>';
+    '<label>O elegí la marca: el mismo código cambia de una marca a otra</label><div class="marcas" id="cMa">' + marcasHTML('') + '</div></div><div id="cRes"></div></div>';
 }
 function codBuscar() {
   const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/0/g, 'O').replace(/1/g, 'I').replace(/5/g, 'S');
@@ -724,7 +728,7 @@ const ACC = {
   mnuDown: el => { const o = cfgMenu.orden, n = o.indexOf(el.dataset.id); if (n > -1 && n < o.length - 1) { [o[n + 1], o[n]] = [o[n], o[n + 1]]; guardarMenu(); dibujarMenu(); pintar(); } },
   mnuReset: () => { cfgMenu = JSON.parse(JSON.stringify(MENU_INI)); guardarMenu(); dibujarMenu(); pintar(); },
   irSeg: () => ir('seguridad'),
-  codSel: el => { const k = el.dataset.k, inp = $(k), ya = inp.value === el.dataset.v && k === 'cM'; inp.value = ya ? '' : el.dataset.v; const grp = el.parentElement; grp.querySelectorAll('button').forEach(b => b.classList.remove('on')); if (!ya) el.classList.add('on'); else if (k === 'cE') grp.firstElementChild.classList.add('on'); codBuscar(); },
+  codSel: el => { const k = el.dataset.k, inp = $(k), ya = inp.value === el.dataset.v && k === 'cM'; inp.value = ya ? '' : el.dataset.v; const grp = el.parentElement; grp.querySelectorAll('button').forEach(b => b.classList.remove('on')); if (!ya) el.classList.add('on'); else if (k === 'cE') grp.firstElementChild.classList.add('on'); if (k === 'cE') { $('cM').value = ''; $('cMa').innerHTML = marcasHTML(inp.value); } codBuscar(); },
   salir: () => signOut(auth)
 };
 async function borrarEquipoDatos(clave) {
