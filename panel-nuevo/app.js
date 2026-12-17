@@ -1,5 +1,5 @@
 import qrcode from './qrcode.mjs';
-import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, eqDe, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612161745';
+import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, eqDe, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612162145';
 
 const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
@@ -310,6 +310,7 @@ function vConfig() {
       fi('Cómo funciona cada cosa', '', '<button class="lnk" data-acc="irInfo">Ver info</button>') +
       fi('<span class="lnk" data-acc="irStickers">Stickers hoja A3 ›</span>', '16 por hoja. Tocá el nombre para verlos.', '<button class="lnk" data-acc="stickersPdf">Imprimir o enviar</button>')) +
     (S.user.email.toLowerCase() === 'mauricio.d.bustos@gmail.com' ? grupo('Técnicos habilitados (solo dueño)', '<div class="fi"><input id="nuevoTec" class="mini" type="email" placeholder="mail@gmail.com"><button class="lnk" data-acc="addTec">Habilitar</button></div>') : '') +
+    '<div class="gt">Abrir WhatsApp con…</div><div class="grupo"><div class="fi col"><small>Para los botones de enviar clave, presupuesto o avisos. Se guarda solo en este celular. Si tenés WhatsApp y WhatsApp Business, elegí cuál abrir o que te pregunte cada vez.</small><div class="botones">' + [['auto', 'Automático'], ['normal', 'WhatsApp'], ['business', 'WhatsApp Business'], ['preguntar', 'Preguntar siempre']].map(([v, n]) => '<button type="button" data-acc="waApp" data-v="' + v + '" class="' + (waApp() === v ? 'sel' : '') + '">' + n + '</button>').join('') + '</div></div></div>' +
     '<div class="gt">Respaldo completo (con fotos)</div><div class="grupo"><div class="fi col"><small>Baja un archivo con todos los clientes, equipos, services y fotos. Guardalo en Drive, iCloud o la compu. Último: ' + (S.ultTs ? cuandoResp(S.ultTs) : S.ultResp ? fechaCorta(S.ultResp) : 'ninguno') + '</small><div id="respEst">' + (window.__resp ? '<p>Respaldo listo (' + window.__resp.n + ' registros, ' + Math.round(window.__resp.blob.size / 1024) + ' KB). Guardalo ahora:</p><button class="prim" data-acc="respaldoGuardar">Guardar / compartir archivo</button>' : '') + '</div><button class="prim" data-acc="respaldoCompleto">Hacer respaldo completo</button></div></div>' +
     '<div class="gt">Aplicación</div><div class="grupo"><div class="fi"><div class="ft"><b>Versión</b><small>' + esc(String(window.__ver || '—')) + '</small></div><button class="prim chico" data-acc="actualizar">Actualizar</button></div></div>' +
     '<button class="lnk salir" data-acc="salir">Cerrar sesión</button>';
@@ -321,13 +322,31 @@ function vInfo() {
 }
 
 // ---------- acciones ----------
-function abrirWA(tel, texto) { window.open(waLink(tel, texto), '_blank'); }
+// con qué WhatsApp se abre (por celular): auto = el que tenga por defecto; normal; business; preguntar cada vez
+const waApp = () => { try { return localStorage.getItem('waApp') || 'auto'; } catch (_) { return 'auto'; } };
+function waUrlApp(tel, texto, app) {
+  const t = encodeURIComponent(texto || ''), ua = navigator.userAgent || '';
+  if (app !== 'normal' && app !== 'business') return waLink(tel, texto);
+  if (/Android/i.test(ua)) return 'intent://send?phone=' + tel + '&text=' + t + '#Intent;scheme=whatsapp;package=' + (app === 'business' ? 'com.whatsapp.w4b' : 'com.whatsapp') + ';end';
+  if (/iPhone|iPad|iPod/i.test(ua)) return (app === 'business' ? 'whatsapp-business' : 'whatsapp') + '://send?phone=' + tel + '&text=' + t;
+  return waLink(tel, texto);
+}
+function abrirWAcon(tel, texto, app) { const u = waUrlApp(tel, texto, app); if (/^https?:/.test(u)) window.open(u, '_blank'); else location.href = u; }
+function abrirWA(tel, texto) {
+  const app = waApp(); if (app !== 'preguntar') return abrirWAcon(tel, texto, app);
+  const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99;display:flex;align-items:center;justify-content:center;padding:20px';
+  const c = document.createElement('div'); c.style.cssText = 'background:#fff;color:#111;border-radius:14px;padding:18px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px;text-align:center';
+  c.innerHTML = '<b>¿Con qué WhatsApp lo abro?</b>'; o.appendChild(c);
+  [['normal', 'WhatsApp'], ['business', 'WhatsApp Business'], ['', 'Cancelar']].forEach(([v, n]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.className = v ? 'prim' : 'sec'; b.onclick = () => { o.remove(); if (v) abrirWAcon(tel, texto, v); }; c.appendChild(b); });
+  o.onclick = e => { if (e.target === o) o.remove(); }; document.body.appendChild(o);
+}
 function marcarAviso(id, estado) { setDoc(doc(db, 'avisos', id), { estado, enviado: hoyISO(), enviadoTs: Date.now() }, { merge: true }); }
 const lee = id => { const el = $(id); return el ? el.value.trim() : ''; };
 let pickEq = '';
 
 const ACC = {
   filtro: el => { S.filtro = el.dataset.v; pintar(); },
+  waApp: el => { try { localStorage.setItem('waApp', el.dataset.v); } catch (_) {} pintar(); },
   enviarAviso: el => { const a = S.avisos.find(x => x.id === el.dataset.id); if (!a) return; abrirWA(a.telefono, textoAviso(a)); marcarAviso(a.id, 'enviado'); },
   volverPend: el => setDoc(doc(db, 'avisos', el.dataset.id), { estado: 'pendiente' }, { merge: true }),
   irEnviados: () => ir('enviados'),
