@@ -227,3 +227,11 @@ html.sesion .asa[hidden]{display:block!important}
 .mi{flex-direction:row!important;align-items:center;gap:10px}
 .cab{justify-content:center;text-align:center}
 .cab .lg{vertical-align:middle}
+
+.marcas{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(min-width:420px){.marcas{grid-template-columns:repeat(3,1fr)}}
+button.marca{margin:0;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-weight:900;font-size:1.05rem;letter-spacing:.02em;border-radius:14px;background:#fff;border:1.5px solid var(--linea);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+button.marca small{font-size:.62rem;font-weight:600;color:var(--gris)}
+button.marca.on{border-color:var(--color);box-shadow:0 0 0 2px var(--color)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+button.chip2.on{background:var(--color);border-color:var(--color);color:#fff}

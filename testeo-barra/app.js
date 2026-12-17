@@ -421,10 +421,15 @@ function vSensores() {
   return '<div class="top"><h1>Sensores</h1></div><small>Decime qué resistencia mide el sensor y a qué temperatura está: te digo cuál es.</small><div id="herr"><div class="card"><label>Resistencia medida</label><div class="dos"><input id="sR" type="text" inputmode="decimal" placeholder="Ej: 10" autocomplete="off"><select id="sUni"><option value="k">kΩ</option><option value="o">Ω</option></select></div><label>Temperatura del sensor (°C)</label><input id="sT" type="text" inputmode="decimal" value="25" autocomplete="off"><small>Si no tenés termómetro, dejá 25 (ambiente).</small><label>Opcional: resistencia en agua con hielo (0 °C)</label><input id="sR0" type="text" inputmode="decimal" placeholder="Misma unidad de arriba" autocomplete="off"></div><div id="sRes"></div></div>';
 }
 let CODDATA = null;
+const BRC = { BGH: '#1b3a8c', Surrey: '#111', Midea: '#0aa5e9', Carrier: '#0b2a6f', LG: '#a50034', Samsung: '#1428a0', Philco: '#111', Noblex: '#222', Hisense: '#00a89d', TCL: '#e60012', Gree: '#00963f', Hitachi: '#111', Daikin: '#0097e0', Mitsubishi: '#d6001c', Fujitsu: '#d6001c', Panasonic: '#0041c0', Toshiba: '#e60012', Sanyo: '#d6001c', 'Ken Brown': '#c2410c', Electrolux: '#1b3a8c', Whirlpool: '#d4a000', Drean: '#0b57d0', Candy: '#e60012', Balay: '#d6001c', Bosch: '#c8102e', Siemens: '#009999' };
+const EQCOD = [['', 'Todos'], ['aire', '❄️ Aire'], ['heladera', '🧊 Heladera'], ['lavarropas', '🫧 Lavarropas'], ['lavavajillas', '🍽️ Lavavajillas']];
 function vCodigos() {
   if (!CODDATA) { import('./codigos-datos.js?v=1').then(m => { CODDATA = m.CODIGOS; $('app').dataset.v = ''; pintar(); }).catch(() => { S.msg = 'No se pudieron cargar los códigos.'; pintar(); }); return '<div class="top"><h1>Códigos de error</h1></div><p class="vacio">Cargando…</p>'; }
   const marcas = [...new Set(CODDATA.flatMap(c => c.m))].sort();
-  return '<div class="top"><h1>Códigos de error</h1></div><small>Elegí equipo y marca, escribí el código y mirá qué significa.</small><div id="herr"><div class="card"><div class="dos"><div><label>Equipo</label><select id="cE"><option value="">Todos</option><option value="aire">Aire</option><option value="heladera">Heladera</option><option value="lavarropas">Lavarropas</option><option value="lavavajillas">Lavavajillas</option></select></div><div><label>Marca</label><select id="cM"><option value="">Todas</option>' + marcas.map(m => '<option>' + esc(m) + '</option>').join('') + '</select></div></div><label>Código</label><input id="cQ" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Ej: E1, CH05, 4E"></div><div id="cRes"></div></div>';
+  const n = m => CODDATA.filter(x => x.m.includes(m)).length;
+  return '<div class="top"><h1>Códigos de error</h1><small>' + marcas.length + ' marcas · ' + CODDATA.length + ' grupos</small></div><div id="herr"><div class="card"><label>¿Qué código muestra el equipo?</label><input id="cQ" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Ej: E1, CH05, P4"><input type="hidden" id="cE" value=""><input type="hidden" id="cM" value="">' +
+    '<label>Equipo</label><div class="chips" id="cEq">' + EQCOD.map(([v, nn], i) => '<button type="button" class="chip2' + (i ? '' : ' on') + '" data-acc="codSel" data-k="cE" data-v="' + v + '">' + nn + '</button>').join('') + '</div>' +
+    '<label>O elegí la marca: el mismo código cambia de una marca a otra</label><div class="marcas" id="cMa">' + marcas.map(m => '<button type="button" class="marca" data-acc="codSel" data-k="cM" data-v="' + esc(m) + '" style="color:' + (BRC[m] || '#334') + '">' + esc(m) + '<small>' + n(m) + '</small></button>').join('') + '</div></div><div id="cRes"></div></div>';
 }
 function codBuscar() {
   const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/0/g, 'O').replace(/1/g, 'I').replace(/5/g, 'S');
@@ -719,6 +724,7 @@ const ACC = {
   mnuDown: el => { const o = cfgMenu.orden, n = o.indexOf(el.dataset.id); if (n > -1 && n < o.length - 1) { [o[n + 1], o[n]] = [o[n], o[n + 1]]; guardarMenu(); dibujarMenu(); pintar(); } },
   mnuReset: () => { cfgMenu = JSON.parse(JSON.stringify(MENU_INI)); guardarMenu(); dibujarMenu(); pintar(); },
   irSeg: () => ir('seguridad'),
+  codSel: el => { const k = el.dataset.k, inp = $(k), ya = inp.value === el.dataset.v && k === 'cM'; inp.value = ya ? '' : el.dataset.v; const grp = el.parentElement; grp.querySelectorAll('button').forEach(b => b.classList.remove('on')); if (!ya) el.classList.add('on'); else if (k === 'cE') grp.firstElementChild.classList.add('on'); codBuscar(); },
   salir: () => signOut(auth)
 };
 async function borrarEquipoDatos(clave) {
