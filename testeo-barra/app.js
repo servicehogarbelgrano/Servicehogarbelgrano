@@ -439,7 +439,7 @@ function hcMarcas(lista, con, acc, sel) {
     : '<button type="button" class="marca" disabled style="color:' + (BRC[m] || '#334') + ';opacity:.4">' + esc(m) + '<small>pronto</small></button>').join('');
 }
 const hcLineas = (ks, sel, acc) => ks.length > 1 ? '<div class="chips" style="padding:0 0 8px">' + ks.map((k, i) => '<button type="button" class="chip2' + (i === sel ? ' on' : '') + '" data-acc="' + acc + '" data-v="' + i + '">' + esc(k) + '</button>').join('') + '</div>' : '';
-const hcCardCod = (c, m, l) => '<div class="card"><small>' + esc(m) + (l ? ' · ' + esc(l) : '') + '</small><h2>' + esc(c.codigo) + '</h2><p>' + esc(c.significado) + '</p><small>' + esc(c.que_revisar) + '</small>' + (c.aplica_a ? '<br><small class="priv">' + esc(c.aplica_a) + '</small>' : '') + '<div class="hc-pie">' + hcEt(c.estado) + hcUrl(c.fuente) + '</div></div>';
+const hcCardCod = (c, m, l) => '<div class="card"><small>' + esc(m) + (l ? ' · ' + esc(l) : '') + '</small><h2>' + esc(c.codigo) + '</h2><p>' + esc(c.significado) + '</p><small>' + esc(c.que_revisar) + '</small>' + (c.aplica_a ? '<br><small class="priv">' + esc(c.aplica_a) + '</small>' : '') + '</div>';
 const hcCardSen = c => '<div class="card"><h2>' + esc(c.sensor) + '</h2><div class="hc-v">' + esc(c.valor) + '</div>' + (c.donde ? '<small>' + esc(c.donde) + '</small>' : '') + (c.referencia ? '<p><small>' + esc(c.referencia) + '</small></p>' : '') + (c.fuenteNombre ? '<small class="priv">Fuente: ' + esc(c.fuenteNombre) + '</small>' : '') + '<div class="hc-pie">' + hcEt(c.estado) + hcUrl(c.fuente) + '</div></div>';
 
 function vCodigos() {
@@ -450,9 +450,9 @@ function vCodigos() {
   const lin = HD.COD[h.cm], ks = Object.keys(lin), i = ks[h.cl] ? h.cl : 0, k = ks[i];
   const cab = '<div class="top"><h1>' + esc(h.cm) + '</h1><small>' + hcCuenta(lin) + ' códigos cargados</small></div><button type="button" class="lnk" data-acc="codM" data-v="">‹ Otras marcas</button>';
   if (h.todos) return cab + '<button type="button" class="lnk" data-acc="codT" data-v="">‹ Buscar por código</button>' + hcLineas(ks, i, 'codL') +
-    lin[k].map(c => hcCardCod(c, h.cm, ks.length > 1 ? k : '')).join('') + '<small class="priv">' + esc(HD.NOTAS.cod) + '</small>';
+    lin[k].map(c => hcCardCod(c, h.cm, ks.length > 1 ? k : '')).join('') + '';
   return cab + '<div id="herr"><div class="card"><label>¿Qué código muestra el equipo?</label><input id="cQ" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Ej: E1, P4, EH03"><div id="cRes"></div></div></div>' +
-    '<button type="button" class="lnk" data-acc="codT" data-v="1">Ver todos los códigos de ' + esc(h.cm) + '</button><small class="priv">' + esc(HD.NOTAS.cod) + '</small>';
+    '<button type="button" class="lnk" data-acc="codT" data-v="1">Ver todos los códigos de ' + esc(h.cm) + '</button>';
 }
 function codBuscar() {
   const q = String($('cQ').value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), out = $('cRes'), m = S.hc.cm;
