@@ -23,8 +23,9 @@ body.enficha{padding-bottom:24px}
 /* garantía chica */
 #app .gar2{border:1px solid var(--linea);border-radius:10px;padding:11px 14px;margin:0 0 14px;background:#fff;font-size:15.5px;color:var(--carbon)}
 #app .gar2 small{display:block;color:var(--gris);font-size:14px;margin-top:2px}
-#app .gar2 .bg{height:4px;background:var(--chapa);border-radius:3px;margin-top:8px;overflow:hidden}
-#app .gar2 .bg i{display:block;height:100%;background:var(--carbon);border-radius:3px}
+#app .gar2 .bg{height:20px;background:var(--chapa);border-radius:10px;margin-top:9px;overflow:hidden}
+#app .gar2 .bg i{display:block;height:100%;background:var(--verde);border-radius:10px;color:#fff;font:700 13px/20px var(--titulo,sans-serif);text-align:right;padding-right:9px;box-sizing:border-box}
+#app .gar2 .bgn{display:flex;justify-content:space-between;font-size:12px;color:var(--gris);margin-top:3px;padding:0 3px}
 /* botones: uno principal oscuro, el resto con borde */
 #app .accs2{display:grid;gap:10px;margin:0 0 14px}
 #app a.b1,#app a.b2,#app button.b2{display:block;box-sizing:border-box;width:100%;text-align:center;text-decoration:none;font:700 17px/1.2 "Barlow",sans-serif;padding:13px 14px;border-radius:10px;margin:10px 0 0;cursor:pointer}

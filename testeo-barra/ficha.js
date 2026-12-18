@@ -76,7 +76,7 @@ function vFicha() {
   const mejor = svcs.reduce((m, x) => { const v = addDias(x.fecha, +x.garantiaDias || 0); return !m || v > m.v ? { v, tot: +x.garantiaDias || 0 } : m; }, null);
   const resta = mejor ? dias(mejor.v) : 0, pct = mejor && mejor.tot ? Math.max(0, Math.min(100, Math.round(resta * 100 / mejor.tot))) : 0;
   const garHTML = !svcs.length ? '' : any
-    ? '<div class="gar2"><div><b>Garantía vigente</b> · vence el ' + largo(mejor.v) + '</div><small>' + (resta === 0 ? 'Vence hoy' : resta === 1 ? 'Te queda 1 día' : 'Te quedan ' + resta + ' días') + '</small><div class="bg"><i style="width:' + pct + '%"></i></div></div>'
+    ? '<div class="gar2"><div><b>Garantía vigente</b> · vence el ' + largo(mejor.v) + '</div><small>' + (resta === 0 ? 'Vence hoy' : resta === 1 ? 'Te queda 1 día' : 'Te quedan ' + resta + ' días') + '</small><div class="bg"><i style="width:' + Math.max(pct, 12) + '%">' + resta + '</i></div><div class="bgn"><span>0</span><span>' + mejor.tot + '</span></div></div>'
     : '<div class="gar2"><div><b>Garantía vencida</b> · venció el ' + largo(mejor.v) + '</div><small>Si el equipo tiene un problema, escribinos y lo revisamos.</small></div>';
   const nomEq = (eq.nombre + ' ' + (e.marca || '') + ' ' + (e.modelo || '')).trim();
   document.body.classList.add('enficha');
