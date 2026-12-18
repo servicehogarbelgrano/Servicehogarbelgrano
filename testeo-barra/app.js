@@ -104,8 +104,10 @@ function dibujar() {
   const activa = ['cliente', 'compConjunto', 'nuevoCliente', 'clientes'].includes(S.vista) ? 'clientes' : ['equipo', 'equipos', 'nuevoService', 'clave'].includes(S.vista) ? (S.vista === 'equipos' ? 'inicio' : 'clientes') : S.vista === 'presupuesto' ? 'presupuestos' : S.vista === 'pendEdit' ? 'pendientes' : S.vista;
   document.querySelectorAll('#rail [data-nav], #menuPanel [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === activa));
   $('off').hidden = navigator.onLine;
-  const V = { seguridad: vSeguridad, inicio: vInicio, clientes: vClientes, cliente: vCliente, compConjunto: vCompConjunto, nuevoCliente: vNuevoCliente, equipo: vEquipo, nuevoService: vNuevoService, clave: vClave, mant: vMant, cobros: vCobros, presupuestos: vPresupuestos, presupuesto: vPresupuesto, pendientes: vPendientes, pendEdit: vPendEdit, stickers: vStickers, enviados: vEnviados, equipos: vEquipos, config: vConfig, info: vInfo };
+  const V = { sensores: vSensores, codigos: vCodigos, seguridad: vSeguridad, inicio: vInicio, clientes: vClientes, cliente: vCliente, compConjunto: vCompConjunto, nuevoCliente: vNuevoCliente, equipo: vEquipo, nuevoService: vNuevoService, clave: vClave, mant: vMant, cobros: vCobros, presupuestos: vPresupuestos, presupuesto: vPresupuesto, pendientes: vPendientes, pendEdit: vPendEdit, stickers: vStickers, enviados: vEnviados, equipos: vEquipos, config: vConfig, info: vInfo };
   marcarMenu();
+  if (['sensores', 'codigos'].includes(S.vista) && $('app').dataset.v === S.vista && !S.msg && !S.hcF) return; // no borrar lo que se está escribiendo
+  S.hcF = false;
   $('app').dataset.v = S.vista;
   $('app').innerHTML = (S.msg ? '<div class="aviso">' + esc(S.msg) + '</div>' : '') + (V[S.vista] || vInicio)();
   if (S.vista === 'nuevoService') actualizarDetalle();
@@ -356,9 +358,11 @@ const MENU = [
   { id: 'pendientes', n: 'Pendientes', ic: 'list', c: ['#8f98ff', '#4f46e5'], v: 'pendientes' },
   { id: 'equipos', n: 'Equipos', ic: 'mach', c: ['#9fb0c4', '#5d6b7e'], v: 'equipos' },
   { id: 'cobros', n: 'Cobros', ic: 'coin', c: ['#86e05f', '#37a312'], v: 'cobros' },
+  { id: 'codigos', n: 'Códigos de error', ic: 'warn', c: ['#ffb62e', '#f08400'], v: 'codigos' },
+  { id: 'sensores', n: 'Sensores', ic: 'pulse', c: ['#3fdcd0', '#0f9d9a'], v: 'sensores' },
   { id: 'seguridad', n: 'Seguridad', ic: 'lock', c: ['#5b6676', '#1f2937'], v: 'seguridad' }
 ];
-const MENU_INI = { vis: {}, pin: { clientes: 1, presupuestos: 1, mant: 1, pendientes: 1 }, orden: MENU.map(m => m.id) };
+const MENU_INI = { vis: {}, pin: { clientes: 1, presupuestos: 1, mant: 1, pendientes: 1, codigos: 1, sensores: 1 }, orden: MENU.map(m => m.id) };
 let cfgMenu = (() => { try { const c = JSON.parse(localStorage.getItem('cfgMenuBarra2') || 'null'); if (c) return { vis: c.vis || {}, pin: c.pin || MENU_INI.pin, orden: MENU.map(m => m.id).sort((a, b) => ((c.orden || []).indexOf(a) + 1 || 99) - ((c.orden || []).indexOf(b) + 1 || 99)) }; } catch (_) {} return JSON.parse(JSON.stringify(MENU_INI)); })();
 const guardarMenu = () => { try { localStorage.setItem('cfgMenuBarra2', JSON.stringify(cfgMenu)); } catch (_) {} };
 const menuItems = () => cfgMenu.orden.map(id => MENU.find(m => m.id === id)).filter(m => m && cfgMenu.vis[m.id] !== false);
@@ -391,6 +395,85 @@ function cfgMenuHTML() {
     ord.map((id, n) => { const m = MENU.find(x => x.id === id); return '<div class="fi mfila"><div class="ft mi"><span class="ri chiq" style="' + grad(m.c) + '">' + svg(m.ic) + '</span><b>' + m.n + '</b></div><div class="mc">' + sw('mnuVis', id, cfgMenu.vis[id] !== false, 'Mostrar ' + m.n) + '</div><div class="mc">' + sw('mnuPin', id, !!cfgMenu.pin[id], 'Fijar ' + m.n) + '</div><div class="mc"><button class="flecha" data-acc="mnuUp" data-id="' + id + '"' + (n ? '' : ' disabled') + ' aria-label="Subir">↑</button><button class="flecha" data-acc="mnuDown" data-id="' + id + '"' + (n < ord.length - 1 ? '' : ' disabled') + ' aria-label="Bajar">↓</button></div></div>'; }).join('') +
     '<div class="fi"><button class="lnk gris" data-acc="mnuReset">Volver al menú original</button></div>';
 }
+
+// ---------- herramientas: sensores y códigos de error ----------
+const SENS = (() => {
+  const K = 273.15;
+  const ntc = (r25, B) => T => r25 * Math.exp(B * (1 / (T + K) - 1 / (25 + K)));
+  const pt = r0 => T => r0 * (1 + 3.9083e-3 * T - 5.775e-7 * T * T - (T < 0 ? 4.183e-12 * (T - 100) * T * T * T : 0));
+  const kty = T => 1000 * (1 + 7.874e-3 * (T - 25) + 1.874e-5 * (T - 25) * (T - 25));
+  const l = [];
+  [2.5, 5, 10, 15, 20, 47, 50, 100].forEach(k => [3380, 3435, 3950, 4100].forEach(B => l.push({ fam: 'NTC ' + k + ' kΩ', beta: B, f: ntc(k * 1000, B) })));
+  [['Pt100', 100], ['Pt500', 500], ['Pt1000', 1000]].forEach(([n, r]) => l.push({ fam: n + ' (platino)', f: pt(r) }));
+  l.push({ fam: 'KTY81 (1 kΩ a 25 °C)', f: kty });
+  return l;
+})();
+function sensIdentificar() {
+  const num = id => { const v = parseFloat(String($(id) ? $(id).value : '').replace(',', '.')); return isFinite(v) ? v : NaN; };
+  const u = $('sUni') ? $('sUni').value : 'k', mul = u === 'k' ? 1000 : 1;
+  const r1 = num('sR') * mul, t1 = isFinite(num('sT')) ? num('sT') : 25, r2 = num('sR0') * mul, out = $('sRes');
+  if (!(r1 > 0)) { out.innerHTML = '<p class="vacio">Medí la resistencia del sensor (con el equipo apagado y desconectado) y escribila arriba.</p>'; return; }
+  const pts = [[r1, t1]]; if (r2 > 0) pts.push([r2, 0]);
+  const fam = {};
+  SENS.forEach(s => {
+    const e = pts.reduce((a, [r, T]) => a + Math.abs(Math.log(r / s.f(T))), 0) / pts.length;
+    if (!fam[s.fam] || e < fam[s.fam].e) fam[s.fam] = { e, beta: s.beta, fam: s.fam, esp: s.f(t1) };
+  });
+  const lista = Object.values(fam).sort((a, b) => a.e - b.e).slice(0, 4);
+  const fmtR = r => r >= 1000 ? (r / 1000).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' kΩ' : Math.round(r).toLocaleString('es-AR') + ' Ω';
+  out.innerHTML = '<div class="card">' + lista.map(x => { const pc = (Math.exp(x.e) - 1) * 100, v = pc <= 6 ? ['Coincide', 'ok'] : pc <= 15 ? ['Parecido', 'med'] : ['Poco probable', 'mal']; return '<div class="fila"><div><b>' + esc(x.fam) + '</b><br><small>A ' + t1 + ' °C debería dar ' + fmtR(x.esp) + ' · diferencia ' + pc.toFixed(1) + ' %' + (x.beta && !(r2 > 0) ? ' · β 3380 a 4100: medí también en agua con hielo para saber cuál' : x.beta ? ' · β ≈ ' + x.beta : '') + '</small></div><span class="veredicto ' + v[1] + '">' + v[0] + '</span></div>'; }).join('') + '</div><small>Sirve para saber qué sensor lleva el equipo cuando no hay manual. Confirmalo con la tabla del fabricante.</small>';
+}
+const BRC = { BGH: '#1b3a8c', Surrey: '#111', Midea: '#0aa5e9', Carrier: '#0b2a6f', LG: '#a50034', Samsung: '#1428a0', Philco: '#111', Noblex: '#222', Hisense: '#00a89d', TCL: '#e60012', Gree: '#00963f', Hitachi: '#111', Daikin: '#0097e0', Mitsubishi: '#d6001c', Fujitsu: '#d6001c', Panasonic: '#0041c0', Toshiba: '#e60012', Sanyo: '#d6001c', 'Ken Brown': '#c2410c', Electrolux: '#1b3a8c', Whirlpool: '#d4a000', Drean: '#0b57d0', Candy: '#e60012', Balay: '#d6001c', Bosch: '#c8102e', Siemens: '#009999' };
+
+// ---------- datos con fuente: se cargan solos la primera vez ----------
+let HD = null;
+S.hc = { cm: '', cl: 0, st: 'aires', sm: '', sl: 0 };
+const hcPintar = () => { S.hcF = true; pintar(); };
+const hcCargar = () => { import('./herramientas-datos.js?v=1').then(m => { HD = m; $('app').dataset.v = ''; hcPintar(); }).catch(() => { S.msg = 'No se pudieron cargar los datos.'; pintar(); }); };
+const hcUrl = u => /^https:\/\//.test(u || '') ? '<a class="hc-fu" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">Ver fuente</a>' : '';
+const hcEt = e => (e === 'oficial' || e === 'manual de servicio') ? '<span class="hc-et">' + (e === 'oficial' ? 'Fuente oficial' : 'Manual de servicio') + '</span>' : '<span class="hc-et a">' + (e === 'sin dato' ? 'Sin dato: medilo' : 'A confirmar en manual') + '</span>';
+const hcCuenta = o => Object.values(o).reduce((n, a) => n + a.length, 0);
+function hcMarcas(lista, con, acc, sel) {
+  return lista.map(m => con[m]
+    ? '<button type="button" class="marca' + (m === sel ? ' on' : '') + '" data-acc="' + acc + '" data-v="' + esc(m) + '" style="color:' + (BRC[m] || '#334') + '">' + esc(m) + '<small>' + hcCuenta(con[m]) + '</small></button>'
+    : '<button type="button" class="marca" disabled style="color:' + (BRC[m] || '#334') + ';opacity:.4">' + esc(m) + '<small>pronto</small></button>').join('');
+}
+const hcLineas = (ks, sel, acc) => ks.length > 1 ? '<div class="chips" style="padding:0 0 8px">' + ks.map((k, i) => '<button type="button" class="chip2' + (i === sel ? ' on' : '') + '" data-acc="' + acc + '" data-v="' + i + '">' + esc(k) + '</button>').join('') + '</div>' : '';
+const hcCardCod = (c, m, l) => '<div class="card"><small>' + esc(m) + (l ? ' · ' + esc(l) : '') + '</small><h2>' + esc(c.codigo) + '</h2><p>' + esc(c.significado) + '</p><small>' + esc(c.que_revisar) + '</small>' + (c.aplica_a ? '<br><small class="priv">' + esc(c.aplica_a) + '</small>' : '') + '<div class="hc-pie">' + hcEt(c.estado) + hcUrl(c.fuente) + '</div></div>';
+const hcCardSen = c => '<div class="card"><h2>' + esc(c.sensor) + '</h2><div class="hc-v">' + esc(c.valor) + '</div>' + (c.donde ? '<small>' + esc(c.donde) + '</small>' : '') + (c.referencia ? '<p><small>' + esc(c.referencia) + '</small></p>' : '') + (c.fuenteNombre ? '<small class="priv">Fuente: ' + esc(c.fuenteNombre) + '</small>' : '') + '<div class="hc-pie">' + hcEt(c.estado) + hcUrl(c.fuente) + '</div></div>';
+
+function vCodigos() {
+  if (!HD) { hcCargar(); return '<div class="top"><h1>Códigos de error</h1></div><p class="vacio">Cargando…</p>'; }
+  const h = S.hc;
+  if (!h.cm) return '<div class="top"><h1>Códigos de error</h1><small>' + Object.keys(HD.COD).length + ' marcas cargadas</small></div><div id="herr"><div class="card"><label>¿Qué código muestra el equipo?</label><input id="cQ" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Ej: E1, CH05, P4"><div id="cRes"></div></div></div>' +
+    '<div class="card"><label>O elegí la marca: el mismo código cambia de una marca a otra</label><div class="marcas">' + hcMarcas(HD.MARCAS, HD.COD, 'codM', '') + '</div></div>';
+  const lin = HD.COD[h.cm], ks = Object.keys(lin), i = ks[h.cl] ? h.cl : 0, k = ks[i];
+  return '<div class="top"><h1>' + esc(h.cm) + '</h1><small>' + hcCuenta(lin) + ' códigos</small></div><button type="button" class="lnk" data-acc="codM" data-v="">‹ Otras marcas</button>' + hcLineas(ks, i, 'codL') +
+    lin[k].map(c => hcCardCod(c, h.cm, ks.length > 1 ? k : '')).join('') + '<small class="priv">' + esc(HD.NOTAS.cod) + '</small>';
+}
+function codBuscar() {
+  const q = String($('cQ').value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), out = $('cRes');
+  if (!q) { out.innerHTML = ''; return; }
+  const r = [];
+  Object.keys(HD.COD).forEach(m => Object.keys(HD.COD[m]).forEach(l => HD.COD[m][l].forEach(c => { if (String(c.codigo).toUpperCase().replace(/[^A-Z0-9]/g, '').includes(q)) r.push(hcCardCod(c, m, l)); })));
+  out.innerHTML = r.length ? '<small>' + r.length + ' resultado' + (r.length > 1 ? 's' : '') + ' en las marcas cargadas. Mirá que coincida la marca y la línea de tu equipo.</small>' + r.slice(0, 12).join('') : '<p class="vacio">No lo encontré en las marcas cargadas. Elegí la marca abajo o probá otro código.</p>';
+}
+
+function vSensores() {
+  if (!HD) { hcCargar(); return '<div class="top"><h1>Sensores</h1></div><p class="vacio">Cargando…</p>'; }
+  const h = S.hc, aire = h.st === 'aires', D = aire ? HD.SENA : HD.SENH, lista = aire ? HD.MARCAS : HD.MARCAS_HELADERAS;
+  const eq = '<div class="chips" style="padding:0 0 8px">' + [['aires', '❄️ Aires'], ['heladeras', '🧊 Heladeras']].map(([v, n]) => '<button type="button" class="chip2' + (h.st === v ? ' on' : '') + '" data-acc="senT" data-v="' + v + '">' + n + '</button>').join('') + '</div>';
+  const nota = '<small class="priv">' + esc(aire ? HD.NOTAS.sena : HD.NOTAS.senh) + '</small>';
+  if (!h.sm || !D[h.sm]) return '<div class="top"><h1>Sensores</h1><small>Qué sensor lleva y de cuántos kΩ, a qué temperatura</small></div>' + eq +
+    '<div class="card"><label>Elegí la marca</label><div class="marcas">' + hcMarcas(lista, D, 'senM', '') + '</div></div>' + nota +
+    '<details class="card"><summary><b>Identificar un sensor midiéndolo</b></summary><div id="herr"><small>Medí la resistencia con el sensor desconectado y decime a qué temperatura estaba.</small><label>Resistencia medida</label><div class="dos"><input id="sR" type="text" inputmode="decimal" placeholder="Ej: 10" autocomplete="off"><select id="sUni"><option value="k">kΩ</option><option value="o">Ω</option></select></div><label>Temperatura del sensor (°C)</label><input id="sT" type="text" inputmode="decimal" value="25" autocomplete="off"><small>Si no tenés termómetro, dejá 25 (ambiente).</small><label>Opcional: resistencia en agua con hielo (0 °C)</label><input id="sR0" type="text" inputmode="decimal" placeholder="Misma unidad de arriba" autocomplete="off"><div id="sRes"></div></div></details>';
+  const lin = D[h.sm], ks = Object.keys(lin), i = ks[h.sl] ? h.sl : 0, k = ks[i], nm = (HD.NOTAS.marca || {})[h.sm];
+  return '<div class="top"><h1>' + esc(h.sm) + '</h1><small>' + (aire ? 'Aires' : 'Heladeras') + ' · ' + hcCuenta(lin) + ' sensores</small></div><button type="button" class="lnk" data-acc="senM" data-v="">‹ Otras marcas</button>' + hcLineas(ks, i, 'senL') +
+    (nm && aire ? '<small class="priv">' + esc(nm) + '</small>' : '') + lin[k].map(hcCardSen).join('') + nota;
+}
+document.addEventListener('input', ev => { if (!ev.target.closest || !ev.target.closest('#herr')) return; if (S.vista === 'sensores') sensIdentificar(); else if (S.vista === 'codigos' && HD) codBuscar(); });
+document.addEventListener('change', ev => { if (!ev.target.closest || !ev.target.closest('#herr')) return; if (S.vista === 'sensores') sensIdentificar(); else if (S.vista === 'codigos' && HD) codBuscar(); });
+
 
 // ---------- seguridad ----------
 function vSeguridad() {
@@ -684,6 +767,11 @@ const ACC = {
   mnuUp: el => { const o = cfgMenu.orden, n = o.indexOf(el.dataset.id); if (n > 0) { [o[n - 1], o[n]] = [o[n], o[n - 1]]; guardarMenu(); dibujarMenu(); pintar(); } },
   mnuDown: el => { const o = cfgMenu.orden, n = o.indexOf(el.dataset.id); if (n > -1 && n < o.length - 1) { [o[n + 1], o[n]] = [o[n], o[n + 1]]; guardarMenu(); dibujarMenu(); pintar(); } },
   mnuReset: () => { cfgMenu = JSON.parse(JSON.stringify(MENU_INI)); guardarMenu(); dibujarMenu(); pintar(); },
+  codM: el => { S.hc.cm = el.dataset.v; S.hc.cl = 0; hcPintar(); },
+  codL: el => { S.hc.cl = +el.dataset.v; hcPintar(); },
+  senT: el => { S.hc.st = el.dataset.v; S.hc.sm = ''; S.hc.sl = 0; hcPintar(); },
+  senM: el => { S.hc.sm = el.dataset.v; S.hc.sl = 0; hcPintar(); },
+  senL: el => { S.hc.sl = +el.dataset.v; hcPintar(); },
   irSeg: () => ir('seguridad'),
   salir: () => signOut(auth)
 };

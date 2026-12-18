@@ -236,3 +236,8 @@ button.marca.on{border-color:var(--color);box-shadow:0 0 0 2px var(--color)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 button.chip2.on{background:var(--color);border-color:var(--color);color:#fff}
 .stab{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.stab span{background:var(--fondo);border:1px solid var(--linea);border-radius:8px;padding:2px 7px;font-size:.78rem}.stab b{margin-right:4px;color:var(--gris);font-weight:600}
+.hc-pie{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+.hc-et{font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:#e3f6ea;color:#17703b}.hc-et.a{background:#fff1d6;color:#8a5a00}
+.hc-fu{font-size:.8rem;font-weight:700;color:var(--color)}
+.hc-v{font-size:1.15rem;font-weight:800;margin:2px 0 4px}
+details.card>summary{cursor:pointer}
