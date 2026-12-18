@@ -429,7 +429,7 @@ const BRC = { BGH: '#1b3a8c', Surrey: '#111', Midea: '#0aa5e9', Carrier: '#0b2a6
 let HD = null;
 S.hc = { cm: '', cl: 0, st: 'aires', sm: '', sl: 0 };
 const hcPintar = () => { S.hcF = true; pintar(); };
-const hcCargar = () => { import('./herramientas-datos.js?v=202612182015').then(m => { HD = m; $('app').dataset.v = ''; hcPintar(); }).catch(() => { S.msg = 'No se pudieron cargar los datos.'; pintar(); }); };
+const hcCargar = () => { import('./herramientas-datos.js?v=202612182018').then(m => { HD = m; $('app').dataset.v = ''; hcPintar(); }).catch(() => { S.msg = 'No se pudieron cargar los datos.'; pintar(); }); };
 const hcUrl = u => /^https:\/\//.test(u || '') ? '<a class="hc-fu" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">Ver fuente</a>' : '';
 const hcEt = e => (e === 'oficial' || e === 'manual de servicio') ? '<span class="hc-et">' + (e === 'oficial' ? 'Fuente oficial' : 'Manual de servicio') + '</span>' : '<span class="hc-et a">' + (e === 'sin dato' ? 'Sin dato: medilo' : 'A confirmar en manual') + '</span>';
 const hcCuenta = o => Object.values(o).reduce((n, a) => n + a.length, 0);
@@ -445,18 +445,25 @@ const hcCardSen = c => '<div class="card"><h2>' + esc(c.sensor) + '</h2><div cla
 function vCodigos() {
   if (!HD) { hcCargar(); return '<div class="top"><h1>Códigos de error</h1></div><p class="vacio">Cargando…</p>'; }
   const h = S.hc;
-  if (!h.cm) return '<div class="top"><h1>Códigos de error</h1><small>' + Object.keys(HD.COD).length + ' marcas cargadas</small></div><div id="herr"><div class="card"><label>¿Qué código muestra el equipo?</label><input id="cQ" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Ej: E1, CH05, P4"><div id="cRes"></div></div></div>' +
-    '<div class="card"><label>O elegí la marca: el mismo código cambia de una marca a otra</label><div class="marcas">' + hcMarcas(HD.MARCAS, HD.COD, 'codM', '') + '</div></div>';
+  if (!h.cm) return '<div class="top"><h1>Códigos de error</h1><small>Primero elegí la marca del equipo</small></div>' +
+    '<div class="card"><label>Marca</label><div class="marcas">' + hcMarcas(HD.MARCAS, HD.COD, 'codM', '') + '</div></div>';
   const lin = HD.COD[h.cm], ks = Object.keys(lin), i = ks[h.cl] ? h.cl : 0, k = ks[i];
-  return '<div class="top"><h1>' + esc(h.cm) + '</h1><small>' + hcCuenta(lin) + ' códigos</small></div><button type="button" class="lnk" data-acc="codM" data-v="">‹ Otras marcas</button>' + hcLineas(ks, i, 'codL') +
+  const cab = '<div class="top"><h1>' + esc(h.cm) + '</h1><small>' + hcCuenta(lin) + ' códigos cargados</small></div><button type="button" class="lnk" data-acc="codM" data-v="">‹ Otras marcas</button>';
+  if (h.todos) return cab + '<button type="button" class="lnk" data-acc="codT" data-v="">‹ Buscar por código</button>' + hcLineas(ks, i, 'codL') +
     lin[k].map(c => hcCardCod(c, h.cm, ks.length > 1 ? k : '')).join('') + '<small class="priv">' + esc(HD.NOTAS.cod) + '</small>';
+  return cab + '<div id="herr"><div class="card"><label>¿Qué código muestra el equipo?</label><input id="cQ" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Ej: E1, P4, EH03"><div id="cRes"></div></div></div>' +
+    '<button type="button" class="lnk" data-acc="codT" data-v="1">Ver todos los códigos de ' + esc(h.cm) + '</button><small class="priv">' + esc(HD.NOTAS.cod) + '</small>';
 }
 function codBuscar() {
-  const q = String($('cQ').value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), out = $('cRes');
-  if (!q) { out.innerHTML = ''; return; }
-  const r = [];
-  Object.keys(HD.COD).forEach(m => Object.keys(HD.COD[m]).forEach(l => HD.COD[m][l].forEach(c => { if (String(c.codigo).toUpperCase().replace(/[^A-Z0-9]/g, '').includes(q)) r.push(hcCardCod(c, m, l)); })));
-  out.innerHTML = r.length ? '<small>' + r.length + ' resultado' + (r.length > 1 ? 's' : '') + ' en las marcas cargadas. Mirá que coincida la marca y la línea de tu equipo.</small>' + r.slice(0, 12).join('') : '<p class="vacio">No lo encontré en las marcas cargadas. Elegí la marca abajo o probá otro código.</p>';
+  const q = String($('cQ').value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), out = $('cRes'), m = S.hc.cm;
+  if (!q || !m) { out.innerHTML = ''; return; }
+  const r = [], ex = [];
+  Object.keys(HD.COD[m]).forEach(l => HD.COD[m][l].forEach(c => {
+    const cs = String(c.codigo).toUpperCase().split('/').map(x => x.replace(/[^A-Z0-9]/g, ''));
+    if (cs.includes(q)) r.push(hcCardCod(c, m, l)); else if (cs.some(x => x.includes(q))) ex.push(hcCardCod(c, m, l));
+  }));
+  const t = r.concat(ex);
+  out.innerHTML = t.length ? '<small>' + t.length + ' resultado' + (t.length > 1 ? 's' : '') + ' en ' + esc(m) + '. Mirá que coincida la línea de tu equipo.</small>' + t.slice(0, 15).join('') : '<p class="vacio">No encontré ese código en ' + esc(m) + '. Probá otro o tocá "Ver todos".</p>';
 }
 
 function vSensores() {
@@ -767,7 +774,8 @@ const ACC = {
   mnuUp: el => { const o = cfgMenu.orden, n = o.indexOf(el.dataset.id); if (n > 0) { [o[n - 1], o[n]] = [o[n], o[n - 1]]; guardarMenu(); dibujarMenu(); pintar(); } },
   mnuDown: el => { const o = cfgMenu.orden, n = o.indexOf(el.dataset.id); if (n > -1 && n < o.length - 1) { [o[n + 1], o[n]] = [o[n], o[n + 1]]; guardarMenu(); dibujarMenu(); pintar(); } },
   mnuReset: () => { cfgMenu = JSON.parse(JSON.stringify(MENU_INI)); guardarMenu(); dibujarMenu(); pintar(); },
-  codM: el => { S.hc.cm = el.dataset.v; S.hc.cl = 0; hcPintar(); },
+  codM: el => { S.hc.cm = el.dataset.v; S.hc.cl = 0; S.hc.todos = false; hcPintar(); },
+  codT: el => { S.hc.todos = !!el.dataset.v; hcPintar(); },
   codL: el => { S.hc.cl = +el.dataset.v; hcPintar(); },
   senT: el => { S.hc.st = el.dataset.v; S.hc.sm = ''; S.hc.sl = 0; hcPintar(); },
   senM: el => { S.hc.sm = el.dataset.v; S.hc.sl = 0; hcPintar(); },
