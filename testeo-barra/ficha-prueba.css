@@ -1,0 +1,35 @@
+/* Ficha de prueba: sobria, sin tantos colores. Historial primero. */
+body.enficha .ficha-p,body.enficha nav.barra,body.enficha section.rep{display:none}
+body.enficha{padding-bottom:24px}
+#app .eqh2{padding:6px 2px 14px}
+#app .eqh2 .k{color:var(--gris);font-size:16px}
+#app .eqh2 h2{font-size:34px;line-height:1.05;margin:2px 0 10px}
+#app .cv{display:inline-block;border:1.5px solid var(--carbon);border-radius:6px;padding:5px 11px;font:700 18px/1 "Barlow",sans-serif;letter-spacing:.14em;color:var(--carbon)}
+#app .c2{background:#fff;border:1px solid var(--linea);border-radius:12px;padding:16px;margin:0 0 12px}
+#app .c2 h3{font-size:24px;margin:0 0 6px}
+#app .c2 p{margin:6px 0}
+#app .c2 .k{color:var(--gris);font-size:15px}
+#app .gd2{font:800 24px/1.1 var(--titulo);margin:2px 0 6px;color:var(--carbon)}
+#app .vacio2{color:var(--gris);margin:4px 0}
+/* historial en renglones */
+#app .sv{padding:14px 0;border-top:1px solid var(--linea)}
+#app .c2 h3+.sv{border-top:0;padding-top:6px}
+#app .sv-f{color:var(--gris);font-size:15px}
+#app .sv-t{font:800 22px/1.15 var(--titulo);color:var(--carbon);margin:2px 0 4px}
+#app .sv .det,#app .sv .mot{margin:4px 0;font-size:16px}
+#app .sv-m{color:var(--gris);font-size:14.5px;margin-top:6px}
+#app .sv-a{margin-top:8px}
+#app .sv details summary{color:var(--gris);font-size:14.5px;margin-top:8px}
+/* garantía chica */
+#app .gar2{border:1px solid var(--linea);border-radius:10px;padding:11px 14px;margin:0 0 14px;background:#fff;font-size:15.5px;color:var(--carbon)}
+#app .gar2 small{display:block;color:var(--gris);font-size:14px;margin-top:2px}
+#app .gar2 .bg{height:4px;background:var(--chapa);border-radius:3px;margin-top:8px;overflow:hidden}
+#app .gar2 .bg i{display:block;height:100%;background:var(--carbon);border-radius:3px}
+/* botones: uno principal oscuro, el resto con borde */
+#app .accs2{display:grid;gap:10px;margin:0 0 14px}
+#app a.b1,#app a.b2,#app button.b2{display:block;box-sizing:border-box;width:100%;text-align:center;text-decoration:none;font:700 17px/1.2 "Barlow",sans-serif;padding:13px 14px;border-radius:10px;margin:10px 0 0;cursor:pointer}
+#app a.b1{background:var(--carbon);color:#fff;border:2px solid var(--carbon);margin:0}
+#app a.b2,#app button.b2{background:#fff;color:var(--carbon);border:1.5px solid var(--carbon)}
+#app .accs2 a.b2{margin:0}
+#app .sv-a button.b2{width:auto;display:inline-block;padding:8px 14px;font-size:15px;margin:0}
+#app .tx,#app a.tx,#app button.tx{display:block;width:100%;text-align:center;background:none;border:0;color:var(--gris);font:600 15.5px/1.2 "Barlow",sans-serif;text-decoration:underline;padding:10px;margin:0;cursor:pointer}
