@@ -313,7 +313,7 @@ function vConfig() {
       '<div class="fi"><input id="nuevoItem" class="mini" placeholder="Nuevo ítem"><button class="lnk" data-acc="itemAdd">Agregar</button></div>') +
     grupo('Texto de cada ítem (para ' + esc((EQ[eqSel] || {}).nombre || eqSel) + ')',
       '<div class="fi"><small>Es lo que se escribe solo en el detalle del service: «En este equipo se realizó …». Lo podés editar. Los que dicen “sin texto” usan una frase genérica hasta que los completes.</small></div>' +
-      (S.items[eqSel] || []).map(i => { const f = fraseDe(eqSel, i); return '<details class="det"' + (f ? '' : ' open') + '><summary>' + esc(i) + (f ? '' : ' <small style="color:#b45309">· sin texto</small>') + '</summary><textarea rows="3" data-fr="' + esc(i) + '" placeholder="Ej: el cambio de … y se verificó que …">' + esc(f) + '</textarea></details>'; }).join('') +
+      (S.items[eqSel] || []).map(i => { const f = fraseDe(eqSel, i); return '<details class="det" name="frd"><summary>' + esc(i) + (f ? '' : ' <small style="color:#b45309">· sin texto</small>') + '</summary><textarea rows="3" data-fr="' + esc(i) + '" placeholder="Ej: el cambio de … y se verificó que …">' + esc(f) + '</textarea></details>'; }).join('') +
       '<p id="frMsg" class="vacio"></p><div class="fi"><button class="lnk" data-acc="frasesGuardar">Guardar textos</button><button class="lnk" data-acc="frasesIA">Completar los vacíos con IA</button><button class="lnk gris" data-acc="frasesOrig">Volver a los originales</button></div>') +
     grupo('Menú lateral', cfgMenuHTML()) +
     grupo('Seguridad', fi('Seguridad de la cuenta', '2 pasos, técnicos habilitados y cerrar sesión.', '<button class="lnk" data-acc="irSeg">Abrir</button>')) +
@@ -659,7 +659,7 @@ const ACC = {
     const pr = 'Sos técnico de service de electrodomésticos en Argentina (rioplatense). Equipo: ' + nom + '.\nEscribí, para cada ítem de la lista, la frase que completa «En este equipo se realizó ___.» en el detalle de un comprobante de service. Reglas: empieza con «el cambio de…», «la reparación de…», «la limpieza de…» o similar; una sola oración de hasta 30 palabras; indica brevemente qué se hizo y qué se verificó; sin punto final; sin inventar datos, marcas, números ni garantías; sin mayúscula inicial.\nEjemplos de estilo:\n' + ej + '\nÍtems: ' + JSON.stringify(vac.map(x => x.dataset.fr)) + '\nDevolvé SOLO JSON: {"frases":{"<ítem exacto>":"<frase>"}}';
     try {
       const r = await pedirIA(pr, null, null, s => { const e2 = $('frMsg'); if (e2) e2.textContent = s; }), fr = (r && r.frases) || {}; let n = 0;
-      const msg2 = $('frMsg') || msg; [...document.querySelectorAll('[data-fr]')].filter(x => !x.value.trim()).forEach(x => { const v = fr[x.dataset.fr]; if (v && typeof v === 'string') { x.value = fnc(v.trim().replace(/\.$/, '')); const d = x.closest('details'); if (d) d.open = true; n++; } });
+      const msg2 = $('frMsg') || msg; [...document.querySelectorAll('[data-fr]')].filter(x => !x.value.trim()).forEach(x => { const v = fr[x.dataset.fr]; if (v && typeof v === 'string') { x.value = fnc(v.trim().replace(/\.$/, '')); n++; } });
       msg2.textContent = n ? 'La IA completó ' + n + '. Revisalos y tocá «Guardar textos».' : 'La IA no devolvió textos. Probá de nuevo.';
     } catch (e) { ($('frMsg') || msg).textContent = errIA(e); }
   },
