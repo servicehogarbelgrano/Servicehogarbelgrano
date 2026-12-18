@@ -104,9 +104,8 @@ function dibujar() {
   const activa = ['cliente', 'compConjunto', 'nuevoCliente', 'clientes'].includes(S.vista) ? 'clientes' : ['equipo', 'equipos', 'nuevoService', 'clave'].includes(S.vista) ? (S.vista === 'equipos' ? 'inicio' : 'clientes') : S.vista === 'presupuesto' ? 'presupuestos' : S.vista === 'pendEdit' ? 'pendientes' : S.vista;
   document.querySelectorAll('#rail [data-nav], #menuPanel [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === activa));
   $('off').hidden = navigator.onLine;
-  const V = { sensores: vSensores, codigos: vCodigos, seguridad: vSeguridad, inicio: vInicio, clientes: vClientes, cliente: vCliente, compConjunto: vCompConjunto, nuevoCliente: vNuevoCliente, equipo: vEquipo, nuevoService: vNuevoService, clave: vClave, mant: vMant, cobros: vCobros, presupuestos: vPresupuestos, presupuesto: vPresupuesto, pendientes: vPendientes, pendEdit: vPendEdit, stickers: vStickers, enviados: vEnviados, equipos: vEquipos, config: vConfig, info: vInfo };
+  const V = { seguridad: vSeguridad, inicio: vInicio, clientes: vClientes, cliente: vCliente, compConjunto: vCompConjunto, nuevoCliente: vNuevoCliente, equipo: vEquipo, nuevoService: vNuevoService, clave: vClave, mant: vMant, cobros: vCobros, presupuestos: vPresupuestos, presupuesto: vPresupuesto, pendientes: vPendientes, pendEdit: vPendEdit, stickers: vStickers, enviados: vEnviados, equipos: vEquipos, config: vConfig, info: vInfo };
   marcarMenu();
-  if (['sensores', 'codigos'].includes(S.vista) && $('app').dataset.v === S.vista && !S.msg) return; // no borrar lo que se está escribiendo
   $('app').dataset.v = S.vista;
   $('app').innerHTML = (S.msg ? '<div class="aviso">' + esc(S.msg) + '</div>' : '') + (V[S.vista] || vInicio)();
   if (S.vista === 'nuevoService') actualizarDetalle();
@@ -393,72 +392,6 @@ function cfgMenuHTML() {
     '<div class="fi"><button class="lnk gris" data-acc="mnuReset">Volver al menú original</button></div>';
 }
 
-// ---------- herramientas: sensores y códigos de error ----------
-const SENS = (() => {
-  const K = 273.15;
-  const ntc = (r25, B) => T => r25 * Math.exp(B * (1 / (T + K) - 1 / (25 + K)));
-  const pt = r0 => T => r0 * (1 + 3.9083e-3 * T - 5.775e-7 * T * T - (T < 0 ? 4.183e-12 * (T - 100) * T * T * T : 0));
-  const kty = T => 1000 * (1 + 7.874e-3 * (T - 25) + 1.874e-5 * (T - 25) * (T - 25));
-  const l = [];
-  [2.5, 5, 10, 15, 20, 47, 50, 100].forEach(k => [3380, 3435, 3950, 4100].forEach(B => l.push({ fam: 'NTC ' + k + ' kΩ', beta: B, f: ntc(k * 1000, B) })));
-  [['Pt100', 100], ['Pt500', 500], ['Pt1000', 1000]].forEach(([n, r]) => l.push({ fam: n + ' (platino)', f: pt(r) }));
-  l.push({ fam: 'KTY81 (1 kΩ a 25 °C)', f: kty });
-  return l;
-})();
-function sensIdentificar() {
-  const num = id => { const v = parseFloat(String($(id) ? $(id).value : '').replace(',', '.')); return isFinite(v) ? v : NaN; };
-  const u = $('sUni') ? $('sUni').value : 'k', mul = u === 'k' ? 1000 : 1;
-  const r1 = num('sR') * mul, t1 = isFinite(num('sT')) ? num('sT') : 25, r2 = num('sR0') * mul, out = $('sRes');
-  if (!(r1 > 0)) { out.innerHTML = '<p class="vacio">Medí la resistencia del sensor (con el equipo apagado y desconectado) y escribila arriba.</p>'; return; }
-  const pts = [[r1, t1]]; if (r2 > 0) pts.push([r2, 0]);
-  const fam = {};
-  SENS.forEach(s => {
-    const e = pts.reduce((a, [r, T]) => a + Math.abs(Math.log(r / s.f(T))), 0) / pts.length;
-    if (!fam[s.fam] || e < fam[s.fam].e) fam[s.fam] = { e, beta: s.beta, fam: s.fam, esp: s.f(t1) };
-  });
-  const lista = Object.values(fam).sort((a, b) => a.e - b.e).slice(0, 4);
-  const fmtR = r => r >= 1000 ? (r / 1000).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' kΩ' : Math.round(r).toLocaleString('es-AR') + ' Ω';
-  out.innerHTML = '<div class="card">' + lista.map(x => { const pc = (Math.exp(x.e) - 1) * 100, v = pc <= 6 ? ['Coincide', 'ok'] : pc <= 15 ? ['Parecido', 'med'] : ['Poco probable', 'mal']; return '<div class="fila"><div><b>' + esc(x.fam) + '</b><br><small>A ' + t1 + ' °C debería dar ' + fmtR(x.esp) + ' · diferencia ' + pc.toFixed(1) + ' %' + (x.beta && !(r2 > 0) ? ' · β 3380 a 4100: medí también en agua con hielo para saber cuál' : x.beta ? ' · β ≈ ' + x.beta : '') + '</small></div><span class="veredicto ' + v[1] + '">' + v[0] + '</span></div>'; }).join('') + '</div><small>Sirve para saber qué sensor lleva el equipo cuando no hay manual. Confirmalo con la tabla del fabricante.</small>';
-}
-let SENDATA = null;
-function senMarcaHTML(m) {
-  const d = SENDATA.find(x => x.m === m); if (!d) return '';
-  return '<div class="card"><h2>' + esc(d.m) + '</h2><small>' + esc(d.nota) + '</small>' + (d.items.length ? d.items.map(i => '<div class="svc"><b>' + esc(i.n) + '</b><br><span class="priv" style="color:var(--texto)">' + esc(i.r) + '</span>' + (i.x ? '<br><small>' + esc(i.x) + '</small>' : '') + (i.t ? '<div class="stab">' + i.t.map(([c, k]) => '<span><b>' + c + ' °C</b>' + String(k).replace('.', ',') + ' kΩ</span>').join('') + '</div>' : '') + '<br><small>Fuente: <a href="' + esc(i.u) + '" target="_blank" rel="noopener">' + esc(i.f) + '</a></small></div>').join('') : '<p class="vacio">Sin datos por ahora.</p>') + '</div>';
-}
-function vSensores() {
-  if (!SENDATA) { import('./sensores-datos.js?v=2').then(m => { SENDATA = m.SENSORES; $('app').dataset.v = ''; pintar(); }).catch(() => { S.msg = 'No se pudieron cargar los sensores.'; pintar(); }); return '<div class="top"><h1>Sensores</h1></div><p class="vacio">Cargando…</p>'; }
-  return '<div class="top"><h1>Sensores</h1></div><div class="card"><h2>Por marca</h2><small>Qué sensor lleva cada aire y cuánto debe medir.</small><div class="marcas" style="margin-top:8px">' + SENDATA.map(d => '<button type="button" class="marca" data-acc="senMarca" data-v="' + esc(d.m) + '" style="color:' + (BRC[d.m] || '#334') + '">' + esc(d.m) + '</button>').join('') + '</div></div><div id="sMarca"></div><div class="card"><h2>Identificar un sensor</h2><small>Decime qué resistencia mide y a qué temperatura está: te digo cuál es.</small></div><div id="herr"><div class="card"><label>Resistencia medida</label><div class="dos"><input id="sR" type="text" inputmode="decimal" placeholder="Ej: 10" autocomplete="off"><select id="sUni"><option value="k">kΩ</option><option value="o">Ω</option></select></div><label>Temperatura del sensor (°C)</label><input id="sT" type="text" inputmode="decimal" value="25" autocomplete="off"><small>Si no tenés termómetro, dejá 25 (ambiente).</small><label>Opcional: resistencia en agua con hielo (0 °C)</label><input id="sR0" type="text" inputmode="decimal" placeholder="Misma unidad de arriba" autocomplete="off"></div><div id="sRes"></div></div>';
-}
-let CODDATA = null;
-const BRC = { BGH: '#1b3a8c', Surrey: '#111', Midea: '#0aa5e9', Carrier: '#0b2a6f', LG: '#a50034', Samsung: '#1428a0', Philco: '#111', Noblex: '#222', Hisense: '#00a89d', TCL: '#e60012', Gree: '#00963f', Hitachi: '#111', Daikin: '#0097e0', Mitsubishi: '#d6001c', Fujitsu: '#d6001c', Panasonic: '#0041c0', Toshiba: '#e60012', Sanyo: '#d6001c', 'Ken Brown': '#c2410c', Electrolux: '#1b3a8c', Whirlpool: '#d4a000', Drean: '#0b57d0', Candy: '#e60012', Balay: '#d6001c', Bosch: '#c8102e', Siemens: '#009999' };
-const EQCOD = [['', 'Todos'], ['aire', '❄️ Aire'], ['heladera', '🧊 Heladera'], ['lavarropas', '🫧 Lavarropas'], ['lavavajillas', '🍽️ Lavavajillas']];
-function marcasHTML(e) {
-  const l = CODDATA.filter(x => !e || x.e === e), marcas = [...new Set(l.flatMap(c => c.m))].sort();
-  return marcas.map(m => '<button type="button" class="marca" data-acc="codSel" data-k="cM" data-v="' + esc(m) + '" style="color:' + (BRC[m] || '#334') + '">' + esc(m) + '<small>' + l.filter(x => x.m.includes(m)).length + '</small></button>').join('');
-}
-function vCodigos() {
-  if (!CODDATA) { import('./codigos-datos.js?v=1').then(m => { CODDATA = m.CODIGOS; $('app').dataset.v = ''; pintar(); }).catch(() => { S.msg = 'No se pudieron cargar los códigos.'; pintar(); }); return '<div class="top"><h1>Códigos de error</h1></div><p class="vacio">Cargando…</p>'; }
-  const marcas = [...new Set(CODDATA.flatMap(c => c.m))].sort();
-  const n = m => CODDATA.filter(x => x.m.includes(m)).length;
-  return '<div class="top"><h1>Códigos de error</h1><small>' + marcas.length + ' marcas · ' + CODDATA.length + ' grupos</small></div><div id="herr"><div class="card"><label>¿Qué código muestra el equipo?</label><input id="cQ" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Ej: E1, CH05, P4"><input type="hidden" id="cE" value=""><input type="hidden" id="cM" value="">' +
-    '<label>Equipo</label><div class="chips" id="cEq">' + EQCOD.map(([v, nn], i) => '<button type="button" class="chip2' + (i ? '' : ' on') + '" data-acc="codSel" data-k="cE" data-v="' + v + '">' + nn + '</button>').join('') + '</div>' +
-    '<label>O elegí la marca: el mismo código cambia de una marca a otra</label><div class="marcas" id="cMa">' + marcasHTML('') + '</div></div><div id="cRes"></div></div>';
-}
-function codBuscar() {
-  const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/0/g, 'O').replace(/1/g, 'I').replace(/5/g, 'S');
-  const e = $('cE').value, m = $('cM').value, q = norm($('cQ').value), out = $('cRes');
-  const base = CODDATA.filter(x => (!e || x.e === e) && (!m || x.m.includes(m)));
-  const EQN0 = { aire: 'Aire', heladera: 'Heladera', lavarropas: 'Lavarropas', lavavajillas: 'Lavavajillas' };
-  if (!q && !e && !m) { out.innerHTML = '<p class="vacio">Elegí equipo y marca, o escribí el código.</p>'; return; }
-  if (!q) { out.innerHTML = '<small>' + base.length + ' grupos de códigos. Tocá para leer.</small>' + base.map(x => '<div class="card"><small>' + EQN0[x.e] + ' · ' + x.m.map(esc).join(', ') + '</small><h2>' + x.c.map(esc).join(' · ') + '</h2><p>' + esc(x.t) + '</p>' + (x.s ? '<small class="priv">' + esc(x.s) + '</small>' : '') + '</div>').join(''); return; }
-  const exa = base.filter(x => x.c.some(c => norm(c) === q));
-  const l = (exa.length ? exa : base.filter(x => x.c.some(c => norm(c).includes(q)))).slice(0, 12);
-  const EQN = { aire: 'Aire', heladera: 'Heladera', lavarropas: 'Lavarropas', lavavajillas: 'Lavavajillas' };
-  out.innerHTML = l.length ? (l.length > 1 && (!e || !m) ? '<small>Aparece en ' + l.length + ' equipos o marcas. Elegí equipo y marca para ver solo el tuyo.</small>' : '') + l.map(x => '<div class="card"><small>' + EQN[x.e] + ' · ' + x.m.map(esc).join(', ') + '</small><h2>' + x.c.map(esc).join(' · ') + '</h2><p>' + esc(x.t) + '</p>' + (x.s ? '<small class="priv">' + esc(x.s) + '</small>' : '') + '</div>').join('') : '<div class="card"><p>No lo encontramos. Puede ser propio de ese modelo.</p></div>';
-}
-document.addEventListener('input', ev => { if (!ev.target.closest || !ev.target.closest('#herr')) return; if (S.vista === 'sensores') sensIdentificar(); else if (S.vista === 'codigos' && CODDATA) codBuscar(); });
-document.addEventListener('change', ev => { if (!ev.target.closest || !ev.target.closest('#herr')) return; if (S.vista === 'sensores') sensIdentificar(); else if (S.vista === 'codigos' && CODDATA) codBuscar(); });
-
 // ---------- seguridad ----------
 function vSeguridad() {
   const nombres = Object.values(TECNICOS).map(t => t.nombre);
@@ -726,9 +659,9 @@ const ACC = {
     const pr = 'Sos técnico de service de electrodomésticos en Argentina (rioplatense). Equipo: ' + nom + '.\nEscribí, para cada ítem de la lista, la frase que completa «En este equipo se realizó ___.» en el detalle de un comprobante de service. Reglas: empieza con «el cambio de…», «la reparación de…», «la limpieza de…» o similar; una sola oración de hasta 30 palabras; indica brevemente qué se hizo y qué se verificó; sin punto final; sin inventar datos, marcas, números ni garantías; sin mayúscula inicial.\nEjemplos de estilo:\n' + ej + '\nÍtems: ' + JSON.stringify(vac.map(x => x.dataset.fr)) + '\nDevolvé SOLO JSON: {"frases":{"<ítem exacto>":"<frase>"}}';
     try {
       const r = await pedirIA(pr), fr = (r && r.frases) || {}; let n = 0;
-      vac.forEach(x => { const v = fr[x.dataset.fr]; if (v && typeof v === 'string') { x.value = fnc(v.trim().replace(/\.$/, '')); const d = x.closest('details'); if (d) d.open = true; n++; } });
-      msg.textContent = n ? 'La IA completó ' + n + '. Revisalos y tocá «Guardar textos».' : 'La IA no devolvió textos. Probá de nuevo.';
-    } catch (e) { msg.textContent = errIA(e); }
+      const msg2 = $('frMsg') || msg; [...document.querySelectorAll('[data-fr]')].filter(x => !x.value.trim()).forEach(x => { const v = fr[x.dataset.fr]; if (v && typeof v === 'string') { x.value = fnc(v.trim().replace(/\.$/, '')); const d = x.closest('details'); if (d) d.open = true; n++; } });
+      msg2.textContent = n ? 'La IA completó ' + n + '. Revisalos y tocá «Guardar textos».' : 'La IA no devolvió textos. Probá de nuevo.';
+    } catch (e) { ($('frMsg') || msg).textContent = errIA(e); }
   },
   cfgEq: el => { S.p.cfgEq = el.dataset.v; pintar(); },
   itemAdd: () => { const v = lee('nuevoItem'); if (!v) return; const k = S.p.cfgEq || 'lavarropas'; S.items = { ...S.items, [k]: (S.items[k] || []).concat(v) }; setDoc(doc(db, 'config', 'items'), { [k]: S.items[k] }, { merge: true }); pintar(); },
@@ -752,8 +685,6 @@ const ACC = {
   mnuDown: el => { const o = cfgMenu.orden, n = o.indexOf(el.dataset.id); if (n > -1 && n < o.length - 1) { [o[n + 1], o[n]] = [o[n], o[n + 1]]; guardarMenu(); dibujarMenu(); pintar(); } },
   mnuReset: () => { cfgMenu = JSON.parse(JSON.stringify(MENU_INI)); guardarMenu(); dibujarMenu(); pintar(); },
   irSeg: () => ir('seguridad'),
-  senMarca: el => { const g = el.parentElement; g.querySelectorAll('button').forEach(b => b.classList.remove('on')); el.classList.add('on'); $('sMarca').innerHTML = senMarcaHTML(el.dataset.v); },
-  codSel: el => { const k = el.dataset.k, inp = $(k), ya = inp.value === el.dataset.v && k === 'cM'; inp.value = ya ? '' : el.dataset.v; const grp = el.parentElement; grp.querySelectorAll('button').forEach(b => b.classList.remove('on')); if (!ya) el.classList.add('on'); else if (k === 'cE') grp.firstElementChild.classList.add('on'); if (k === 'cE') { $('cM').value = ''; $('cMa').innerHTML = marcasHTML(inp.value); } codBuscar(); },
   salir: () => signOut(auth)
 };
 async function borrarEquipoDatos(clave) {
@@ -989,11 +920,11 @@ async function pedirIA(prompt, b64, mime) {
   return JSON.parse(t);
 }
 function errIA(e) {
-  const m = String(e && e.message || e);
-  if (/permission|403|not enabled|has not been used|API_NOT|firebasevertexai|SERVICE_DISABLED/i.test(m)) return 'La IA todavía no está activada en Firebase.';
-  if (/429|quota|RESOURCE_EXHAUSTED/i.test(m)) return 'Se llegó al límite gratis de la IA por hoy. Probá más tarde.';
-  if (/500|503|demand|overloaded|timeout/i.test(m)) return 'La IA está muy ocupada ahora. Probá de nuevo en un rato.';
-  if (/JSON/i.test(m)) return 'La IA respondió algo raro. Probá de nuevo.';
+  const m = String(e && e.message || e), det = ' [' + m.replace(/\s+/g, ' ').slice(0, 140) + ']';
+  if (/permission|403|not enabled|has not been used|API_NOT|firebasevertexai|SERVICE_DISABLED/i.test(m)) return 'La IA todavía no está activada en Firebase.' + det;
+  if (/429|quota|RESOURCE_EXHAUSTED/i.test(m)) return 'Se llegó al límite gratis de la IA por hoy. Probá más tarde.' + det;
+  if (/500|503|demand|overloaded|timeout/i.test(m)) return 'La IA está muy ocupada ahora. Probá de nuevo en un rato.' + det;
+  if (/JSON/i.test(m)) return 'La IA respondió algo raro. Probá de nuevo.' + det;
   return 'No se pudo (' + m.slice(0, 120) + ').';
 }
 const aB64 = blob => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => ko(new Error('leer')); r.readAsDataURL(blob); });
