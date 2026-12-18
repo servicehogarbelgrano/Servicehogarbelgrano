@@ -136,8 +136,11 @@ function vInicio() {
     (prox.length ? '<div class="card"><h2>Próximos</h2>' + prox.map(fila).join('') + mas(masProx, 'p') + '</div>' : '');
 }
 
+const STK = { claro: { n: 'Claro (nuevo)', f: 'stickers-hoja-A3-claros' }, oscuro: { n: 'Oscuro (el de antes)', f: 'stickers-hoja-A3' } };
+let stkSel = 'claro';
 function vStickers() {
-  return '<div class="top"><h1>Stickers</h1></div><p><small>Hoja A3, 16 stickers. Pellizcá para acercar y revisar.</small></p><div class="stv"><img src="stickers-hoja-A3.png?v=1" alt="Hoja de stickers"></div><button class="prim grande" data-acc="stickersPdf">Imprimir o enviar</button><button class="sec grande" data-acc="atras">Volver</button>';
+  const s = STK[stkSel];
+  return '<div class="top"><h1>Stickers</h1></div><div class="chips">' + Object.keys(STK).map(k => '<button data-acc="stkSel" data-v="' + k + '" class="chip2' + (stkSel === k ? ' on' : '') + '">' + STK[k].n + '</button>').join('') + '</div><p><small>Hoja A3, 16 stickers. Pellizcá para acercar y revisar.</small></p><div class="stv"><img src="' + s.f + '.png?v=2" alt="Hoja de stickers"></div><button class="prim grande" data-acc="stickersPdf">Imprimir o enviar</button><button class="sec grande" data-acc="atras">Volver</button>';
 }
 
 function vCobros() {
@@ -596,11 +599,12 @@ const ACC = {
   irInfo: () => ir('info'),
   verMas: el => { S.exp = S.exp || {}; S.exp[el.dataset.k] = !S.exp[el.dataset.k]; pintar(); },
   irStickers: () => ir('stickers'),
+  stkSel: el => { stkSel = el.dataset.v; pintar(); },
   stickersPdf: async () => {
     try {
-      const r = await fetch('stickers-hoja-A3.pdf'), b = await r.blob(), f = new File([b], 'stickers-hoja-A3.pdf', { type: 'application/pdf' });
+      const nom = STK[stkSel].f + '.pdf', r = await fetch(nom + '?v=2'), b = await r.blob(), f = new File([b], nom, { type: 'application/pdf' });
       if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Stickers' }); return; }
-      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'stickers-hoja-A3.pdf'; a.click();
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nom; a.click();
     } catch (e) { if (e && e.name !== 'AbortError') { S.msg = 'No se pudo abrir el PDF.'; pintar(); } }
   },
   addTec: () => { const m = lee('nuevoTec').toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(m)) return; setDoc(doc(db, 'tecnicos', m), { alta: hoyISO() }); S.msg = 'Mail habilitado en la base: ' + m; pintar(); },
