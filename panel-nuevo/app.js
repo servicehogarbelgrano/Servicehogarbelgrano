@@ -60,7 +60,7 @@ function iniciar() {
   escuchar(query(collection(db, 'movimientos'), where('fecha', '>=', mes)), s => S.movs = s.docs.map(d => ({ id: d.id, ...d.data() })));
   escuchar(doc(db, 'config', 't_' + S.tec.nombre), s => { S.cfg = fusion(DEFAULT_CFG, s.exists() ? s.data() : {}); aplicarApariencia(); });
   escuchar(doc(db, 'config', 'respaldo_completo'), s => { S.ultResp = s.exists() ? (s.data().fecha || '') : ''; S.ultTs = s.exists() ? (s.data().ts || 0) : 0; S.respOculto = s.exists() ? (s.data().ocultoHasta || '') : ''; S.ultRespOk = true; });
-  escuchar(doc(db, 'config', 'items'), s => { S.items = { ...ITEMS, ...(s.exists() ? s.data() : {}) }; });
+  escuchar(doc(db, 'config', 'items'), s => { const d = s.exists() ? { ...s.data() } : {}; S.frases = d._frases || {}; delete d._frases; S.items = { ...ITEMS, ...d }; });
 }
 function fusion(base, extra) { const o = JSON.parse(JSON.stringify(base)); for (const k in extra) { if (k === 'textos') o.textos = { ...o.textos, ...extra.textos }; else o[k] = extra[k]; } return o; }
 const guardarCfg = patch => { Object.assign(S.cfg, patch); if (patch.textos) S.cfg.textos = { ...S.cfg.textos, ...patch.textos }; setDoc(doc(db, 'config', 't_' + S.tec.nombre), patch, { merge: true }); aplicarApariencia(); };
@@ -241,10 +241,11 @@ function vNuevoService() {
     '<label>Realizado por</label><div class="botones">' + Object.values(TECNICOS).map(t => '<button type="button" data-acc="svcTec" data-v="' + t.nombre + '" class="' + (f.tecnico === t.nombre ? 'sel' : '') + '">' + t.nombre + '</button>').join('') + '</div>' +
     '<p class="err" id="err"></p><button class="prim grande" data-acc="guardarService">' + (ed ? 'Guardar cambios' : 'Guardar service') + '</button><button class="sec" data-acc="atras">Cancelar</button></div>';
 }
+const fraseDe = (eq, i) => { const k = eq + ':' + String(i).toLowerCase(), b = String(i).toLowerCase(); return (S.frases && S.frases[k]) || FRASES[k] || FRASES[b] || ''; };
 function actualizarDetalle() {
   const f = S.p.form; if (!f || f.detalleEditado) return;
   const e = S.equipos.find(x => x.id === S.p.id), eq = EQ[(e && e.tipo) || f.equipo] || EQ.otro;
-  const d = f.items.filter(i => i !== 'Otro').map(i => FRASES[((e && e.tipo) || f.equipo) + ':' + i.toLowerCase()] || FRASES[i.toLowerCase()] || 'el servicio de ' + i.toLowerCase());
+  const d = f.items.filter(i => i !== 'Otro').map(i => fraseDe((e && e.tipo) || f.equipo, i) || 'el servicio de ' + i.toLowerCase());
   const t = d.length ? 'En ' + demostrativo(eq.art) + ' se realizó ' + lista(d) + '.' : '';
   f.detalle = t; const el = $('detalle'); if (el) el.value = t;
 }
@@ -306,10 +307,14 @@ function vConfig() {
       '<div class="chips">' + EQUIPOS.filter(x => x.id !== 'otro').map(x => '<button data-acc="cfgEq" data-v="' + x.id + '" class="chip2' + (eqSel === x.id ? ' on' : '') + '">' + x.nombre + '</button>').join('') + '</div>' +
       '<div class="items">' + (S.items[eqSel] || []).map((i, n) => '<span class="it">' + esc(i) + '<button aria-label="Subir" data-acc="itemUp" data-n="' + n + '">↑</button><button aria-label="Quitar" data-acc="itemDel" data-n="' + n + '">×</button></span>').join('') + '</div>' +
       '<div class="fi"><input id="nuevoItem" class="mini" placeholder="Nuevo ítem"><button class="lnk" data-acc="itemAdd">Agregar</button></div>') +
+    grupo('Texto de cada ítem (para ' + esc((EQ[eqSel] || {}).nombre || eqSel) + ')',
+      '<div class="fi"><small>Es lo que se escribe solo en el detalle del service: «En este equipo se realizó …». Lo podés editar. Los que dicen “sin texto” usan una frase genérica hasta que los completes.</small></div>' +
+      (S.items[eqSel] || []).map(i => { const f = fraseDe(eqSel, i); return '<details class="det" name="frd"><summary>' + esc(i) + (f ? '' : ' <small style="color:#b45309">· sin texto</small>') + '</summary><textarea rows="3" data-fr="' + esc(i) + '" placeholder="Ej: el cambio de … y se verificó que …">' + esc(f) + '</textarea></details>'; }).join('') +
+      '<p id="frMsg" class="vacio"></p><div class="fi"><button class="lnk" data-acc="frasesGuardar">Guardar textos</button><button class="lnk" data-acc="frasesIA">Completar los vacíos con IA</button><button class="lnk gris" data-acc="frasesOrig">Volver a los originales</button></div>') +
     grupo('Ayuda',
       fi('Cómo funciona cada cosa', '', '<button class="lnk" data-acc="irInfo">Ver info</button>') +
       fi('<span class="lnk" data-acc="irStickers">Stickers hoja A3 ›</span>', '16 por hoja. Tocá el nombre para verlos.', '<button class="lnk" data-acc="stickersPdf">Imprimir o enviar</button>')) +
-    (S.user.email.toLowerCase() === 'mauricio.d.bustos@gmail.com' ? grupo('Técnicos habilitados (solo dueño)', '<div class="fi"><input id="nuevoTec" class="mini" type="email" placeholder="mail@gmail.com"><button class="lnk" data-acc="addTec">Habilitar</button></div>') : '') +
+    (S.tec.nombre === 'Mauricio' ? grupo('Técnicos habilitados (solo dueño)', '<div class="fi"><input id="nuevoTec" class="mini" type="email" placeholder="mail@gmail.com"><button class="lnk" data-acc="addTec">Habilitar</button></div>') : '') +
     '<div class="gt">Abrir WhatsApp con…</div><div class="grupo"><div class="fi col"><small>Para los botones de enviar clave, presupuesto o avisos. Se guarda solo en este celular. Si tenés WhatsApp y WhatsApp Business, elegí cuál abrir o que te pregunte cada vez.</small><div class="botones">' + [['auto', 'Automático'], ['normal', 'WhatsApp'], ['business', 'WhatsApp Business'], ['preguntar', 'Preguntar siempre']].map(([v, n]) => '<button type="button" data-acc="waApp" data-v="' + v + '" class="' + (waApp() === v ? 'sel' : '') + '">' + n + '</button>').join('') + '</div></div></div>' +
     '<div class="gt">Respaldo completo (con fotos)</div><div class="grupo"><div class="fi col"><small>Baja un archivo con todos los clientes, equipos, services y fotos. Guardalo en Drive, iCloud o la compu. Último: ' + (S.ultTs ? cuandoResp(S.ultTs) : S.ultResp ? fechaCorta(S.ultResp) : 'ninguno') + '</small><div id="respEst">' + (window.__resp ? '<p>Respaldo listo (' + window.__resp.n + ' registros, ' + Math.round(window.__resp.blob.size / 1024) + ' KB). Guardalo ahora:</p><button class="prim" data-acc="respaldoGuardar">Guardar / compartir archivo</button>' : '') + '</div><button class="prim" data-acc="respaldoCompleto">Hacer respaldo completo</button></div></div>' +
     '<div class="gt">Aplicación</div><div class="grupo"><div class="fi"><div class="ft"><b>Versión</b><small>' + esc(String(window.__ver || '—')) + '</small></div><button class="prim chico" data-acc="actualizar">Actualizar</button></div></div>' +
@@ -568,6 +573,21 @@ const ACC = {
   opt: el => { guardarCfg({ [el.dataset.k]: el.dataset.v }); pintar(); },
   guardarTextos: () => { const t = {}; document.querySelectorAll('[data-txt]').forEach(x => t[x.dataset.txt] = x.value); guardarCfg({ textos: t }); S.msg = 'Textos guardados.'; pintar(); },
   textosOrig: () => { if (confirm('¿Volver a los textos originales?')) { guardarCfg({ textos: DEFAULT_CFG.textos }); pintar(); } },
+  frasesGuardar: () => { const eq = S.p.cfgEq || 'lavarropas', m = { ...(S.frases || {}) }; document.querySelectorAll('[data-fr]').forEach(x => { const i = x.dataset.fr, k = eq + ':' + i.toLowerCase(), v = fnc(x.value.trim()), base = FRASES[k] || FRASES[i.toLowerCase()] || ''; if (!v || v === base) delete m[k]; else m[k] = v; }); S.frases = m; setDoc(doc(db, 'config', 'items'), { _frases: m }, { mergeFields: ['_frases'] }); S.msg = 'Textos de los ítems guardados.'; pintar(); },
+  frasesOrig: () => { const eq = S.p.cfgEq || 'lavarropas'; if (!confirm('Se borran los textos que cambiaste en ' + ((EQ[eq] || {}).nombre || eq) + ' y vuelven los originales. ¿Seguir?')) return; const m = { ...(S.frases || {}) }; Object.keys(m).forEach(k => { if (k.startsWith(eq + ':')) delete m[k]; }); S.frases = m; setDoc(doc(db, 'config', 'items'), { _frases: m }, { mergeFields: ['_frases'] }); S.msg = 'Listo, vuelven los originales.'; pintar(); },
+  frasesIA: async () => {
+    const eq = S.p.cfgEq || 'lavarropas', nom = (EQ[eq] || {}).nombre || eq, msg = $('frMsg');
+    const vac = [...document.querySelectorAll('[data-fr]')].filter(x => !x.value.trim());
+    if (!vac.length) { msg.textContent = 'No hay ítems vacíos en ' + nom + '.'; return; }
+    msg.textContent = 'La IA está escribiendo ' + vac.length + ' texto(s)…';
+    const ej = Object.entries(FRASES).filter(([k]) => !k.includes(':')).slice(0, 6).map(([k, v]) => '- ' + k + ' → ' + v).join('\n');
+    const pr = 'Sos técnico de service de electrodomésticos en Argentina (rioplatense). Equipo: ' + nom + '.\nEscribí, para cada ítem de la lista, la frase que completa «En este equipo se realizó ___.» en el detalle de un comprobante de service. Reglas: empieza con «el cambio de…», «la reparación de…», «la limpieza de…» o similar; una sola oración de hasta 30 palabras; indica brevemente qué se hizo y qué se verificó; sin punto final; sin inventar datos, marcas, números ni garantías; sin mayúscula inicial.\nEjemplos de estilo:\n' + ej + '\nÍtems: ' + JSON.stringify(vac.map(x => x.dataset.fr)) + '\nDevolvé SOLO JSON: {"frases":{"<ítem exacto>":"<frase>"}}';
+    try {
+      const r = await pedirIA(pr, null, null, s => { const e2 = $('frMsg'); if (e2) e2.textContent = s; }), fr = (r && r.frases) || {}; let n = 0;
+      const msg2 = $('frMsg') || msg; [...document.querySelectorAll('[data-fr]')].filter(x => !x.value.trim()).forEach(x => { const v = fr[x.dataset.fr]; if (v && typeof v === 'string') { x.value = fnc(v.trim().replace(/\.$/, '')); n++; } });
+      msg2.textContent = n ? 'La IA completó ' + n + '. Revisalos y tocá «Guardar textos».' : 'La IA no devolvió textos. Probá de nuevo.';
+    } catch (e) { ($('frMsg') || msg).textContent = errIA(e); }
+  },
   cfgEq: el => { S.p.cfgEq = el.dataset.v; pintar(); },
   itemAdd: () => { const v = lee('nuevoItem'); if (!v) return; const k = S.p.cfgEq || 'lavarropas'; S.items = { ...S.items, [k]: (S.items[k] || []).concat(v) }; setDoc(doc(db, 'config', 'items'), { [k]: S.items[k] }, { merge: true }); pintar(); },
   itemDel: el => { const k = S.p.cfgEq || 'lavarropas'; S.items = { ...S.items, [k]: S.items[k].filter((_, i) => i !== +el.dataset.n) }; setDoc(doc(db, 'config', 'items'), { [k]: S.items[k] }, { merge: true }); pintar(); },
@@ -805,10 +825,13 @@ async function modeloIA() {
   IA = MODELOS_IA.map(n => M.getGenerativeModel(ai, { model: n, generationConfig: { responseMimeType: 'application/json', temperature: 0.3 } }));
   return IA;
 }
-async function pedirIA(prompt, b64, mime) {
-  const ms = await modeloIA(); let r, ult;
-  for (const m of ms) {
-    try { r = await Promise.race([m.generateContent(b64 ? [prompt, { inlineData: { data: b64, mimeType: mime } }] : [prompt]), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 45000))]); break; }
+async function pedirIA(prompt, b64, mime, paso) {
+  const di = x => { try { paso && paso(x); } catch (_) {} };
+  di('Cargando la IA…');
+  const ms = await Promise.race([modeloIA(), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout cargando la IA (SDK o App Check)')), 20000))]); let r, ult;
+  for (let k = 0; k < ms.length; k++) {
+    const m = ms[k]; di('Consultando ' + MODELOS_IA[k] + '…');
+    try { r = await Promise.race([m.generateContent(b64 ? [prompt, { inlineData: { data: b64, mimeType: mime } }] : [prompt]), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout ' + MODELOS_IA[k])), 45000))]); break; }
     catch (e) { ult = e; if (!/\b(404|429|500|503)\b|demand|overloaded|unavailable|timeout|no longer/i.test(String(e && e.message || e))) throw e; }
   }
   if (!r) throw ult;
