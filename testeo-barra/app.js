@@ -427,7 +427,7 @@ const BRC = { BGH: '#1b3a8c', Surrey: '#111', Midea: '#0aa5e9', Carrier: '#0b2a6
 
 // ---------- datos con fuente: se cargan solos la primera vez ----------
 let HD = null;
-S.hc = { cm: '', cl: 0, st: 'aires', sm: '', sl: 0 };
+S.hc = { cm: '', ct: '', cl: -1, st: 'aires', sm: '', sl: 0 };
 const hcPintar = () => { S.hcF = true; pintar(); };
 const hcCargar = () => { import('./herramientas-datos.js?v=202612182020').then(m => { HD = m; $('app').dataset.v = ''; hcPintar(); }).catch(() => { S.msg = 'No se pudieron cargar los datos.'; pintar(); }); };
 const hcUrl = u => /^https:\/\//.test(u || '') ? '<a class="hc-fu" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">Ver fuente</a>' : '';
@@ -442,28 +442,49 @@ const hcLineas = (ks, sel, acc) => ks.length > 1 ? '<div class="chips" style="pa
 const hcCardCod = (c, m, l) => '<div class="card"><small>' + esc(m) + (l ? ' · ' + esc(l) : '') + '</small><h2>' + esc(c.codigo) + '</h2><p>' + esc(c.significado) + '</p><small>' + esc(c.que_revisar) + '</small>' + (c.aplica_a ? '<br><small class="priv">' + esc(c.aplica_a) + '</small>' : '') + '</div>';
 const hcCardSen = c => '<div class="card"><h2>' + esc(c.sensor) + '</h2><div class="hc-v">' + esc(c.valor) + '</div>' + (c.donde ? '<small>' + esc(c.donde) + '</small>' : '') + (c.referencia ? '<p><small>' + esc(c.referencia) + '</small></p>' : '') + (c.fuenteNombre ? '<small class="priv">Fuente: ' + esc(c.fuenteNombre) + '</small>' : '') + '<div class="hc-pie">' + hcEt(c.estado) + hcUrl(c.fuente) + '</div></div>';
 
+const hcTipos = ['Split de pared', 'Piso-techo, cassette y conductos', 'Portátil', 'Ventana', 'Multi-split'];
+function hcTipoDe(n) {
+  const t = String(n).toLowerCase();
+  if (/multi/.test(t)) return 'Multi-split';
+  if (/port[áa]til/.test(t)) return 'Portátil';
+  if (/ventana/.test(t)) return 'Ventana';
+  if (/piso-techo|piso techo|cassette|casete|conducto|baja silueta|light commercial|mr\. slim|utopia|u-match/.test(t)) return 'Piso-techo, cassette y conductos';
+  return 'Split de pared';
+}
+const hcLn = n => String(n).replace(/ \(según manuales\)$/, '');
+function hcLineasDe(m, t) { return Object.keys(HD.COD[m]).filter(l => hcTipoDe(l) === t); }
+function hcTiposDe(m) { return hcTipos.filter(t => hcLineasDe(m, t).length); }
 function vCodigos() {
   if (!HD) { hcCargar(); return '<div class="top"><h1>Códigos de error</h1></div><p class="vacio">Cargando…</p>'; }
   const h = S.hc;
-  if (!h.cm) return '<div class="top"><h1>Códigos de error</h1><small>Primero elegí la marca del equipo</small></div>' +
+  if (!h.cm) return '<div class="top"><h1>Códigos de error</h1><small>1.º elegí la marca · 2.º el tipo de equipo · 3.º el código</small></div>' +
     '<div class="card"><label>Marca</label><div class="marcas">' + hcMarcas(HD.MARCAS, HD.COD, 'codM', '') + '</div></div>';
-  const lin = HD.COD[h.cm], ks = Object.keys(lin), i = ks[h.cl] ? h.cl : 0, k = ks[i];
-  const cab = '<div class="top"><h1>' + esc(h.cm) + '</h1><small>' + hcCuenta(lin) + ' códigos cargados</small></div><button type="button" class="lnk" data-acc="codM" data-v="">‹ Otras marcas</button>';
-  if (h.todos) return cab + '<button type="button" class="lnk" data-acc="codT" data-v="">‹ Buscar por código</button>' + hcLineas(ks, i, 'codL') +
-    lin[k].map(c => hcCardCod(c, h.cm, ks.length > 1 ? k : '')).join('') + '';
-  return cab + '<div id="herr"><div class="card"><label>¿Qué código muestra el equipo?</label><input id="cQ" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Ej: E1, P4, EH03"><div id="cRes"></div></div></div>' +
-    '<button type="button" class="lnk" data-acc="codT" data-v="1">Ver todos los códigos de ' + esc(h.cm) + '</button>';
+  const tipos = hcTiposDe(h.cm);
+  if (!h.ct && tipos.length === 1) h.ct = tipos[0];
+  const cab = '<div class="top"><h1>' + esc(h.cm) + (h.ct ? ' · ' + esc(h.ct) : '') + '</h1></div><button type="button" class="lnk" data-acc="codM" data-v="">‹ Otras marcas</button>' + (h.ct && tipos.length > 1 ? '<button type="button" class="lnk" data-acc="codTp" data-v="">‹ Otro tipo de equipo</button>' : '');
+  if (!h.ct) return cab + '<div class="card"><label>¿Qué tipo de equipo es? El mismo código cambia según el tipo y la línea</label><div class="marcas">' +
+    tipos.map(t => { const ls = hcLineasDe(h.cm, t); return '<button type="button" class="marca" data-acc="codTp" data-v="' + esc(t) + '" style="color:#334">' + esc(t) + '<small>' + ls.length + ' línea' + (ls.length > 1 ? 's' : '') + ' · ' + ls.reduce((n, l) => n + HD.COD[h.cm][l].length, 0) + ' códigos</small></button>'; }).join('') + '</div></div>' +
+    (h.cm ? '<small class="priv">Si tu equipo es multi-split, elegí el tipo de la unidad interior (pared, piso-techo, etc.).</small>' : '');
+  const ls = hcLineasDe(h.cm, h.ct), i = h.cl >= 0 && ls[h.cl] ? h.cl : -1;
+  const chips = ls.length > 1 ? '<div class="chips" style="padding:0 0 8px"><button type="button" class="chip2' + (i < 0 ? ' on' : '') + '" data-acc="codL" data-v="-1">Todas las líneas</button>' + ls.map((k, j) => '<button type="button" class="chip2' + (j === i ? ' on' : '') + '" data-acc="codL" data-v="' + j + '">' + esc(hcLn(k)) + '</button>').join('') + '</div>' : '';
+  const sel = i < 0 ? ls : [ls[i]];
+  if (h.todos) return cab + '<button type="button" class="lnk" data-acc="codT" data-v="">‹ Buscar por código</button>' + chips +
+    sel.map(k => HD.COD[h.cm][k].map(c => hcCardCod(c, h.cm, ls.length > 1 ? hcLn(k) : '')).join('')).join('');
+  return cab + chips + '<div id="herr"><div class="card"><label>¿Qué código muestra el equipo?</label><input id="cQ" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Ej: E1, P4, EH03"><div id="cRes"></div></div></div>' +
+    '<button type="button" class="lnk" data-acc="codT" data-v="1">Ver todos los códigos' + (i >= 0 ? ' de esta línea' : ' de ' + esc(h.ct)) + '</button>';
 }
 function codBuscar() {
-  const q = String($('cQ').value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), out = $('cRes'), m = S.hc.cm;
-  if (!q || !m) { out.innerHTML = ''; return; }
+  const q = String($('cQ').value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), out = $('cRes'), h = S.hc, m = h.cm;
+  if (!q || !m || !h.ct) { out.innerHTML = ''; return; }
+  const ls = hcLineasDe(m, h.ct), i = h.cl >= 0 && ls[h.cl] ? h.cl : -1, sel = i < 0 ? ls : [ls[i]];
   const r = [], ex = [];
-  Object.keys(HD.COD[m]).forEach(l => HD.COD[m][l].forEach(c => {
+  sel.forEach(l => HD.COD[m][l].forEach(c => {
     const cs = String(c.codigo).toUpperCase().split('/').map(x => x.replace(/[^A-Z0-9]/g, ''));
-    if (cs.includes(q)) r.push(hcCardCod(c, m, l)); else if (cs.some(x => x.includes(q))) ex.push(hcCardCod(c, m, l));
+    const tj = hcCardCod(c, m, ls.length > 1 ? hcLn(l) : '');
+    if (cs.includes(q)) r.push(tj); else if (cs.some(x => x.includes(q))) ex.push(tj);
   }));
   const t = r.concat(ex);
-  out.innerHTML = t.length ? '<small>' + t.length + ' resultado' + (t.length > 1 ? 's' : '') + ' en ' + esc(m) + '. Mirá que coincida la línea de tu equipo.</small>' + t.slice(0, 15).join('') : '<p class="vacio">No encontré ese código en ' + esc(m) + '. Probá otro o tocá "Ver todos".</p>';
+  out.innerHTML = t.length ? '<small>' + t.length + ' resultado' + (t.length > 1 ? 's' : '') + (ls.length > 1 && i < 0 ? '. Fijate que coincida la línea de tu equipo (o elegila arriba).' : '.') + '</small>' + t.slice(0, 20).join('') : '<p class="vacio">No encontré ese código acá. Probá otra línea u otro código, o tocá "Ver todos".</p>';
 }
 
 function vSensores() {
@@ -774,7 +795,8 @@ const ACC = {
   mnuUp: el => { const o = cfgMenu.orden, n = o.indexOf(el.dataset.id); if (n > 0) { [o[n - 1], o[n]] = [o[n], o[n - 1]]; guardarMenu(); dibujarMenu(); pintar(); } },
   mnuDown: el => { const o = cfgMenu.orden, n = o.indexOf(el.dataset.id); if (n > -1 && n < o.length - 1) { [o[n + 1], o[n]] = [o[n], o[n + 1]]; guardarMenu(); dibujarMenu(); pintar(); } },
   mnuReset: () => { cfgMenu = JSON.parse(JSON.stringify(MENU_INI)); guardarMenu(); dibujarMenu(); pintar(); },
-  codM: el => { S.hc.cm = el.dataset.v; S.hc.cl = 0; S.hc.todos = false; hcPintar(); },
+  codM: el => { S.hc.cm = el.dataset.v; S.hc.ct = ''; S.hc.cl = -1; S.hc.todos = false; hcPintar(); },
+  codTp: el => { S.hc.ct = el.dataset.v; S.hc.cl = -1; S.hc.todos = false; hcPintar(); },
   codT: el => { S.hc.todos = !!el.dataset.v; hcPintar(); },
   codL: el => { S.hc.cl = +el.dataset.v; hcPintar(); },
   senT: el => { S.hc.st = el.dataset.v; S.hc.sm = ''; S.hc.sl = 0; hcPintar(); },
