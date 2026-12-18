@@ -658,7 +658,7 @@ const ACC = {
     const ej = Object.entries(FRASES).filter(([k]) => !k.includes(':')).slice(0, 6).map(([k, v]) => '- ' + k + ' → ' + v).join('\n');
     const pr = 'Sos técnico de service de electrodomésticos en Argentina (rioplatense). Equipo: ' + nom + '.\nEscribí, para cada ítem de la lista, la frase que completa «En este equipo se realizó ___.» en el detalle de un comprobante de service. Reglas: empieza con «el cambio de…», «la reparación de…», «la limpieza de…» o similar; una sola oración de hasta 30 palabras; indica brevemente qué se hizo y qué se verificó; sin punto final; sin inventar datos, marcas, números ni garantías; sin mayúscula inicial.\nEjemplos de estilo:\n' + ej + '\nÍtems: ' + JSON.stringify(vac.map(x => x.dataset.fr)) + '\nDevolvé SOLO JSON: {"frases":{"<ítem exacto>":"<frase>"}}';
     try {
-      const r = await pedirIA(pr), fr = (r && r.frases) || {}; let n = 0;
+      const r = await pedirIA(pr, null, null, s => { const e2 = $('frMsg'); if (e2) e2.textContent = s; }), fr = (r && r.frases) || {}; let n = 0;
       const msg2 = $('frMsg') || msg; [...document.querySelectorAll('[data-fr]')].filter(x => !x.value.trim()).forEach(x => { const v = fr[x.dataset.fr]; if (v && typeof v === 'string') { x.value = fnc(v.trim().replace(/\.$/, '')); const d = x.closest('details'); if (d) d.open = true; n++; } });
       msg2.textContent = n ? 'La IA completó ' + n + '. Revisalos y tocá «Guardar textos».' : 'La IA no devolvió textos. Probá de nuevo.';
     } catch (e) { ($('frMsg') || msg).textContent = errIA(e); }
@@ -909,10 +909,13 @@ async function modeloIA() {
   IA = MODELOS_IA.map(n => M.getGenerativeModel(ai, { model: n, generationConfig: { responseMimeType: 'application/json', temperature: 0.3 } }));
   return IA;
 }
-async function pedirIA(prompt, b64, mime) {
-  const ms = await modeloIA(); let r, ult;
-  for (const m of ms) {
-    try { r = await Promise.race([m.generateContent(b64 ? [prompt, { inlineData: { data: b64, mimeType: mime } }] : [prompt]), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout')), 45000))]); break; }
+async function pedirIA(prompt, b64, mime, paso) {
+  const di = x => { try { paso && paso(x); } catch (_) {} };
+  di('Cargando la IA…');
+  const ms = await Promise.race([modeloIA(), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout cargando la IA (SDK o App Check)')), 20000))]); let r, ult;
+  for (let k = 0; k < ms.length; k++) {
+    const m = ms[k]; di('Consultando ' + MODELOS_IA[k] + '…');
+    try { r = await Promise.race([m.generateContent(b64 ? [prompt, { inlineData: { data: b64, mimeType: mime } }] : [prompt]), new Promise((_, ko) => setTimeout(() => ko(new Error('timeout ' + MODELOS_IA[k])), 30000))]); break; }
     catch (e) { ult = e; if (!/\b(404|429|500|503)\b|demand|overloaded|unavailable|timeout|no longer/i.test(String(e && e.message || e))) throw e; }
   }
   if (!r) throw ult;
