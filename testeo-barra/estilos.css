@@ -235,3 +235,4 @@ button.marca small{font-size:.62rem;font-weight:600;color:var(--gris)}
 button.marca.on{border-color:var(--color);box-shadow:0 0 0 2px var(--color)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 button.chip2.on{background:var(--color);border-color:var(--color);color:#fff}
+.stab{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.stab span{background:var(--fondo);border:1px solid var(--linea);border-radius:8px;padding:2px 7px;font-size:.78rem}.stab b{margin-right:4px;color:var(--gris);font-weight:600}
