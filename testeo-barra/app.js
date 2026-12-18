@@ -61,7 +61,7 @@ function iniciar() {
   escuchar(query(collection(db, 'movimientos'), where('fecha', '>=', mes)), s => S.movs = s.docs.map(d => ({ id: d.id, ...d.data() })));
   escuchar(doc(db, 'config', 't_' + S.tec.nombre), s => { S.cfg = fusion(DEFAULT_CFG, s.exists() ? s.data() : {}); aplicarApariencia(); });
   escuchar(doc(db, 'config', 'respaldo_completo'), s => { S.ultResp = s.exists() ? (s.data().fecha || '') : ''; S.ultTs = s.exists() ? (s.data().ts || 0) : 0; S.respOculto = s.exists() ? (s.data().ocultoHasta || '') : ''; S.ultRespOk = true; });
-  escuchar(doc(db, 'config', 'items'), s => { S.items = { ...ITEMS, ...(s.exists() ? s.data() : {}) }; });
+  escuchar(doc(db, 'config', 'items'), s => { const d = s.exists() ? { ...s.data() } : {}; S.frases = d._frases || {}; delete d._frases; S.items = { ...ITEMS, ...d }; });
 }
 function fusion(base, extra) { const o = JSON.parse(JSON.stringify(base)); for (const k in extra) { if (k === 'textos') o.textos = { ...o.textos, ...extra.textos }; else o[k] = extra[k]; } return o; }
 const guardarCfg = patch => { Object.assign(S.cfg, patch); if (patch.textos) S.cfg.textos = { ...S.cfg.textos, ...patch.textos }; setDoc(doc(db, 'config', 't_' + S.tec.nombre), patch, { merge: true }); aplicarApariencia(); };
@@ -246,10 +246,11 @@ function vNuevoService() {
     '<label>Realizado por</label><div class="botones">' + Object.values(TECNICOS).map(t => '<button type="button" data-acc="svcTec" data-v="' + t.nombre + '" class="' + (f.tecnico === t.nombre ? 'sel' : '') + '">' + t.nombre + '</button>').join('') + '</div>' +
     '<p class="err" id="err"></p><button class="prim grande" data-acc="guardarService">' + (ed ? 'Guardar cambios' : 'Guardar service') + '</button><button class="sec" data-acc="atras">Cancelar</button></div>';
 }
+const fraseDe = (eq, i) => { const k = eq + ':' + String(i).toLowerCase(), b = String(i).toLowerCase(); return (S.frases && S.frases[k]) || FRASES[k] || FRASES[b] || ''; };
 function actualizarDetalle() {
   const f = S.p.form; if (!f || f.detalleEditado) return;
   const e = S.equipos.find(x => x.id === S.p.id), eq = EQ[(e && e.tipo) || f.equipo] || EQ.otro;
-  const d = f.items.filter(i => i !== 'Otro').map(i => FRASES[((e && e.tipo) || f.equipo) + ':' + i.toLowerCase()] || FRASES[i.toLowerCase()] || 'el servicio de ' + i.toLowerCase());
+  const d = f.items.filter(i => i !== 'Otro').map(i => fraseDe((e && e.tipo) || f.equipo, i) || 'el servicio de ' + i.toLowerCase());
   const t = d.length ? 'En ' + demostrativo(eq.art) + ' se realizó ' + lista(d) + '.' : '';
   f.detalle = t; const el = $('detalle'); if (el) el.value = t;
 }
@@ -311,6 +312,10 @@ function vConfig() {
       '<div class="chips">' + EQUIPOS.filter(x => x.id !== 'otro').map(x => '<button data-acc="cfgEq" data-v="' + x.id + '" class="chip2' + (eqSel === x.id ? ' on' : '') + '">' + x.nombre + '</button>').join('') + '</div>' +
       '<div class="items">' + (S.items[eqSel] || []).map((i, n) => '<span class="it">' + esc(i) + '<button aria-label="Subir" data-acc="itemUp" data-n="' + n + '">↑</button><button aria-label="Quitar" data-acc="itemDel" data-n="' + n + '">×</button></span>').join('') + '</div>' +
       '<div class="fi"><input id="nuevoItem" class="mini" placeholder="Nuevo ítem"><button class="lnk" data-acc="itemAdd">Agregar</button></div>') +
+    grupo('Texto de cada ítem (para ' + esc((EQ[eqSel] || {}).nombre || eqSel) + ')',
+      '<div class="fi"><small>Es lo que se escribe solo en el detalle del service: «En este equipo se realizó …». Lo podés editar. Los que dicen “sin texto” usan una frase genérica hasta que los completes.</small></div>' +
+      (S.items[eqSel] || []).map(i => { const f = fraseDe(eqSel, i); return '<details class="det"' + (f ? '' : ' open') + '><summary>' + esc(i) + (f ? '' : ' <small style="color:#b45309">· sin texto</small>') + '</summary><textarea rows="3" data-fr="' + esc(i) + '" placeholder="Ej: el cambio de … y se verificó que …">' + esc(f) + '</textarea></details>'; }).join('') +
+      '<p id="frMsg" class="vacio"></p><div class="fi"><button class="lnk" data-acc="frasesGuardar">Guardar textos</button><button class="lnk" data-acc="frasesIA">Completar los vacíos con IA</button><button class="lnk gris" data-acc="frasesOrig">Volver a los originales</button></div>') +
     grupo('Menú lateral', cfgMenuHTML()) +
     grupo('Seguridad', fi('Seguridad de la cuenta', '2 pasos, técnicos habilitados y cerrar sesión.', '<button class="lnk" data-acc="irSeg">Abrir</button>')) +
     grupo('Ayuda',
@@ -346,8 +351,6 @@ const IC = {
 const svg = k => '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[k] + '</svg>';
 const grad = c => 'background:linear-gradient(150deg,' + c[0] + ',' + c[1] + ')';
 const MENU = [
-  { id: 'codigos', n: 'Códigos de error', ic: 'warn', c: ['#ffb62e', '#f08400'], v: 'codigos' },
-  { id: 'sensores', n: 'Sensores', ic: 'pulse', c: ['#b095ff', '#7a3df0'], v: 'sensores' },
   { id: 'clientes', n: 'Clientes', ic: 'users', c: ['#69a8ff', '#2f6df0'], v: 'clientes' },
   { id: 'presupuestos', n: 'Presupuestos', ic: 'file', c: ['#3fdcab', '#0fa57c'], v: 'presupuestos' },
   { id: 'mant', n: 'Mensajes', ic: 'chat', c: ['#ff8a7a', '#e5484d'], v: 'mant' },
@@ -356,7 +359,7 @@ const MENU = [
   { id: 'cobros', n: 'Cobros', ic: 'coin', c: ['#86e05f', '#37a312'], v: 'cobros' },
   { id: 'seguridad', n: 'Seguridad', ic: 'lock', c: ['#5b6676', '#1f2937'], v: 'seguridad' }
 ];
-const MENU_INI = { vis: {}, pin: { codigos: 1, sensores: 1, clientes: 1, presupuestos: 1, mant: 1, pendientes: 1 }, orden: MENU.map(m => m.id) };
+const MENU_INI = { vis: {}, pin: { clientes: 1, presupuestos: 1, mant: 1, pendientes: 1 }, orden: MENU.map(m => m.id) };
 let cfgMenu = (() => { try { const c = JSON.parse(localStorage.getItem('cfgMenuBarra2') || 'null'); if (c) return { vis: c.vis || {}, pin: c.pin || MENU_INI.pin, orden: MENU.map(m => m.id).sort((a, b) => ((c.orden || []).indexOf(a) + 1 || 99) - ((c.orden || []).indexOf(b) + 1 || 99)) }; } catch (_) {} return JSON.parse(JSON.stringify(MENU_INI)); })();
 const guardarMenu = () => { try { localStorage.setItem('cfgMenuBarra2', JSON.stringify(cfgMenu)); } catch (_) {} };
 const menuItems = () => cfgMenu.orden.map(id => MENU.find(m => m.id === id)).filter(m => m && cfgMenu.vis[m.id] !== false);
@@ -712,6 +715,21 @@ const ACC = {
   opt: el => { guardarCfg({ [el.dataset.k]: el.dataset.v }); pintar(); },
   guardarTextos: () => { const t = {}; document.querySelectorAll('[data-txt]').forEach(x => t[x.dataset.txt] = x.value); guardarCfg({ textos: t }); S.msg = 'Textos guardados.'; pintar(); },
   textosOrig: () => { if (confirm('¿Volver a los textos originales?')) { guardarCfg({ textos: DEFAULT_CFG.textos }); pintar(); } },
+  frasesGuardar: () => { const eq = S.p.cfgEq || 'lavarropas', m = { ...(S.frases || {}) }; document.querySelectorAll('[data-fr]').forEach(x => { const i = x.dataset.fr, k = eq + ':' + i.toLowerCase(), v = fnc(x.value.trim()), base = FRASES[k] || FRASES[i.toLowerCase()] || ''; if (!v || v === base) delete m[k]; else m[k] = v; }); S.frases = m; setDoc(doc(db, 'config', 'items'), { _frases: m }, { mergeFields: ['_frases'] }); S.msg = 'Textos de los ítems guardados.'; pintar(); },
+  frasesOrig: () => { const eq = S.p.cfgEq || 'lavarropas'; if (!confirm('Se borran los textos que cambiaste en ' + ((EQ[eq] || {}).nombre || eq) + ' y vuelven los originales. ¿Seguir?')) return; const m = { ...(S.frases || {}) }; Object.keys(m).forEach(k => { if (k.startsWith(eq + ':')) delete m[k]; }); S.frases = m; setDoc(doc(db, 'config', 'items'), { _frases: m }, { mergeFields: ['_frases'] }); S.msg = 'Listo, vuelven los originales.'; pintar(); },
+  frasesIA: async () => {
+    const eq = S.p.cfgEq || 'lavarropas', nom = (EQ[eq] || {}).nombre || eq, msg = $('frMsg');
+    const vac = [...document.querySelectorAll('[data-fr]')].filter(x => !x.value.trim());
+    if (!vac.length) { msg.textContent = 'No hay ítems vacíos en ' + nom + '.'; return; }
+    msg.textContent = 'La IA está escribiendo ' + vac.length + ' texto(s)…';
+    const ej = Object.entries(FRASES).filter(([k]) => !k.includes(':')).slice(0, 6).map(([k, v]) => '- ' + k + ' → ' + v).join('\n');
+    const pr = 'Sos técnico de service de electrodomésticos en Argentina (rioplatense). Equipo: ' + nom + '.\nEscribí, para cada ítem de la lista, la frase que completa «En este equipo se realizó ___.» en el detalle de un comprobante de service. Reglas: empieza con «el cambio de…», «la reparación de…», «la limpieza de…» o similar; una sola oración de hasta 30 palabras; indica brevemente qué se hizo y qué se verificó; sin punto final; sin inventar datos, marcas, números ni garantías; sin mayúscula inicial.\nEjemplos de estilo:\n' + ej + '\nÍtems: ' + JSON.stringify(vac.map(x => x.dataset.fr)) + '\nDevolvé SOLO JSON: {"frases":{"<ítem exacto>":"<frase>"}}';
+    try {
+      const r = await pedirIA(pr), fr = (r && r.frases) || {}; let n = 0;
+      vac.forEach(x => { const v = fr[x.dataset.fr]; if (v && typeof v === 'string') { x.value = fnc(v.trim().replace(/\.$/, '')); const d = x.closest('details'); if (d) d.open = true; n++; } });
+      msg.textContent = n ? 'La IA completó ' + n + '. Revisalos y tocá «Guardar textos».' : 'La IA no devolvió textos. Probá de nuevo.';
+    } catch (e) { msg.textContent = errIA(e); }
+  },
   cfgEq: el => { S.p.cfgEq = el.dataset.v; pintar(); },
   itemAdd: () => { const v = lee('nuevoItem'); if (!v) return; const k = S.p.cfgEq || 'lavarropas'; S.items = { ...S.items, [k]: (S.items[k] || []).concat(v) }; setDoc(doc(db, 'config', 'items'), { [k]: S.items[k] }, { merge: true }); pintar(); },
   itemDel: el => { const k = S.p.cfgEq || 'lavarropas'; S.items = { ...S.items, [k]: S.items[k].filter((_, i) => i !== +el.dataset.n) }; setDoc(doc(db, 'config', 'items'), { [k]: S.items[k] }, { merge: true }); pintar(); },
