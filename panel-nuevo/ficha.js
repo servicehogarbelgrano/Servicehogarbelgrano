@@ -21,6 +21,7 @@ async function cargar(clave) {
 }
 
 function vLogin(msg, pre) {
+  document.body.classList.remove('enficha');
   $('app').innerHTML = '<div class="card"><h2>Ingresá tu clave</h2><small>Está escrita en el sticker.</small><label>Clave</label><input id="cl" placeholder="Ej: M7K-4X9" autocomplete="off" autocapitalize="characters" value="' + esc(pre ? fmtClave(pre) : '') + '"><button id="ver">' + (pre ? 'Reintentar' : 'Ver ficha') + '</button><p class="err">' + esc(msg || '') + '</p></div>' + misEquipos(true);
   $('ver').onclick = () => abrir($('cl').value, true);
   $('cl').onkeydown = ev => { if (ev.key === 'Enter') $('ver').click(); };
@@ -60,39 +61,38 @@ function vFicha() {
   const dias = iso => Math.round((new Date(iso + 'T12:00:00') - new Date(hoy() + 'T12:00:00')) / 86400000);
   const lista = (l, mx) => l.join(', ');
   const svcHTML = s => {
-    const v = addDias(s.fecha, +s.garantiaDias || 0), ok = vigente(s), d = new Date(s.fecha + 'T12:00:00');
-    const mes = d.toLocaleDateString('es-AR', { month: 'short' }).replace('.', '').toUpperCase();
-    return '<div class="svc2"><div class="sf"><b>' + d.getDate() + '</b><span>' + mes + '</span><em>' + d.getFullYear() + '</em></div><div class="sc">' +
-      '<div class="sh">Service realizado por <b>' + esc(s.tecnico) + '</b></div>' +
-      (s.items && s.items.length ? '<div class="cps">' + s.items.map(i => '<span class="cp">' + esc(fnc(i)) + '</span>').join('') + '</div>' : '') +
+    const v = addDias(s.fecha, +s.garantiaDias || 0), ok = vigente(s);
+    return '<div class="sv"><div class="sv-f">' + largo(s.fecha) + '</div>' +
+      (s.items && s.items.length ? '<div class="sv-t">' + s.items.map(i => esc(fnc(i))).join(' · ') + '</div>' : '') +
       (s.detalle ? '<p class="det">' + esc(fnc(s.detalle)) + '</p>' : '') +
       (s.motivo ? '<p class="mot"><b>Motivo:</b> ' + esc(fnc(s.motivo)) + '</p>' : '') +
       (s.fotos && s.fotos.length ? '<div class="fotos">' + s.fotos.map(u => '<img src="' + u + '" alt="Foto del service" data-foto="1">').join('') + '</div>' : '') +
-      '<span class="pill ' + (ok ? 'si' : 'no') + '">' + (ok ? '✔ Garantía vigente' : 'Garantía vencida') + ' · ' + s.garantiaDias + ' días · ' + (ok ? 'vence ' : 'venció ') + fechaCorta(v) + '</span>' +
-      '<button class="sec chico2" data-comp="' + s.id + '">📄 Comprobante (imprimir o guardar PDF)</button>' +
-      '<details><summary>Ver condiciones de la garantía</summary><p>' + esc(GARANTIA_TEXTO.replace('{dias}', s.garantiaDias)) + '</p></details></div></div>';
+      '<div class="sv-m">Realizado por ' + esc(s.tecnico) + ' · ' + (ok ? 'garantía vigente, vence el ' : 'garantía vencida, venció el ') + fechaCorta(v) + '</div>' +
+      '<div class="sv-a"><button class="b2" data-comp="' + s.id + '">Ver comprobante</button></div>' +
+      '<details><summary>Condiciones de la garantía</summary><p>' + esc(GARANTIA_TEXTO.replace('{dias}', s.garantiaDias)) + '</p></details></div>';
   };
   const cal = e.mantenimiento && e.mantenimiento.fecha;
   const otros = guardadas().filter(k => k !== clave);
   const mejor = svcs.reduce((m, x) => { const v = addDias(x.fecha, +x.garantiaDias || 0); return !m || v > m.v ? { v, tot: +x.garantiaDias || 0 } : m; }, null);
   const resta = mejor ? dias(mejor.v) : 0, pct = mejor && mejor.tot ? Math.max(0, Math.min(100, Math.round(resta * 100 / mejor.tot))) : 0;
   const garHTML = !svcs.length ? '' : any
-    ? '<div class="gar si"><div class="gt">✔ Garantía vigente</div><div class="gd">Vence el ' + largo(mejor.v) + '</div><small>' + (resta === 0 ? 'Vence hoy' : resta === 1 ? 'Te queda 1 día' : 'Te quedan ' + resta + ' días') + '</small><div class="barra-g"><i style="width:' + pct + '%"></i></div></div>'
-    : '<div class="gar no"><div class="gt">Garantía vencida</div><div class="gd">Venció el ' + largo(mejor.v) + '</div><small>Si el equipo tiene un problema, escribinos y lo revisamos.</small></div>';
+    ? '<div class="gar2"><div><b>Garantía vigente</b> · vence el ' + largo(mejor.v) + '</div><small>' + (resta === 0 ? 'Vence hoy' : resta === 1 ? 'Te queda 1 día' : 'Te quedan ' + resta + ' días') + '</small><div class="bg"><i style="width:' + Math.max(pct, 12) + '%">' + resta + '</i></div><div class="bgn"><span>0</span><span>' + mejor.tot + '</span></div></div>'
+    : '<div class="gar2"><div><b>Garantía vencida</b> · venció el ' + largo(mejor.v) + '</div><small>Si el equipo tiene un problema, escribinos y lo revisamos.</small></div>';
   const nomEq = (eq.nombre + ' ' + (e.marca || '') + ' ' + (e.modelo || '')).trim();
+  document.body.classList.add('enficha');
   $('app').innerHTML =
-    '<div class="eqh"><small>' + esc(eq.nombre) + (e.clienteNombre ? ' de ' + esc(e.clienteNombre) : '') + '</small><h2>' + esc(nomEq) + '</h2><span class="clavetag">' + fmtClave(clave) + '</span>' + (svcs.length ? '' : '<p><small>Todavía no hay services registrados.</small></p>') + (e.baja ? '<p class="mal">Este equipo figura dado de baja.</p>' : '') + '</div>' +
+    '<div class="eqh2"><div class="k">' + esc(eq.nombre) + (e.clienteNombre ? ' de ' + esc(e.clienteNombre) : '') + '</div><h2>' + esc(nomEq) + '</h2><span class="cv">' + fmtClave(clave) + '</span>' + (e.baja ? '<p class="mal">Este equipo figura dado de baja.</p>' : '') + '</div>' +
+    '<div class="c2"><h3>Historial de services</h3>' + (svcs.length ? lst.map(svcHTML).join('') + (svcs.length > 5 && !todos ? '<button class="b2" id="vtodos">Ver lista completa (' + svcs.length + ')</button>' : '') : '<p class="vacio2">Todavía no hay services registrados.</p>') + '</div>' +
     garHTML +
-    '<div class="accs"><a class="btn oro grande" href="' + waLink(tec.tel, 'Hola ' + tec.nombre + ', quiero pedir un service para mi ' + eq.nombre.toLowerCase() + ' (clave ' + fmtClave(clave) + ').') + '">🛠 Pedir un service a ' + tec.nombre + '</a>' +
-    '<a class="btn wa grande" href="' + waLink(tec.tel, 'Hola ' + tec.nombre + ', tengo un problema con mi ' + eq.nombre.toLowerCase() + ' (clave ' + fmtClave(clave) + ').') + '">💬 Tengo un problema</a>' +
-    '<a class="btn sec" href="' + waLink(tec.tel, 'Hola ' + tec.nombre + ', tengo otro equipo con problemas.') + '">Tengo otro equipo con problemas</a></div>' +
-    (cal ? '<div class="card prox"><small>Próximo mantenimiento</small><h2>' + largo(cal) + '</h2><button class="sec" id="bcal">📅 Agregar recordatorio al calendario</button></div>' : '') +
-    (svcs.length ? '<div class="card"><h2>Historial de services</h2>' + lst.map(svcHTML).join('') + (svcs.length > 5 && !todos ? '<button class="sec" id="vtodos">Ver lista completa (' + svcs.length + ')</button>' : '') + '</div>' : '') +
-    '<div class="card resena"><h2>¿Quedaste conforme?</h2><p>Tu opinión en Google nos ayuda mucho. Es un minuto.</p><a class="btn oro" href="' + LINK_RESENA + '">⭐ Dejanos tu reseña</a><details><summary>Mostrar código QR</summary><div class="qrg">' + qrSvg(LINK_RESENA) + '</div></details></div>' +
-    '<div class="card"><h2>Guardá nuestro contacto</h2><a class="btn sec" href="' + tec.vcf + '">👤 Guardar contacto de ' + tec.nombre + '</a><button class="sec" id="brec">🤝 Recomendanos a un conocido</button></div>' +
-    '<div class="card"><h2>Mis equipos</h2>' + (otros.length ? otros.map(k => '<div class="fila"><b>' + fmtClave(k) + '</b><span><button class="chico sec" data-abrir="' + k + '">Ver</button> <button class="chico sec" data-quitar="' + k + '">Quitar</button></span></div>').join('') : '<small>Acá aparecen los equipos que agregues con su clave.</small>') +
-    '<label>Agregar otro equipo</label><input id="otra" placeholder="Clave del otro sticker" autocomplete="off" autocapitalize="characters"><button class="sec" id="bagregar">Agregar</button><p class="err" id="err"></p></div>' +
-    '<button class="sec" id="bsalir">← Volver</button>';
+    '<div class="accs2"><a class="b1" href="' + waLink(tec.tel, 'Hola ' + tec.nombre + ', quiero pedir un service para mi ' + eq.nombre.toLowerCase() + ' (clave ' + fmtClave(clave) + ').') + '">Pedir un service a ' + tec.nombre + '</a>' +
+    '<a class="b2" href="' + waLink(tec.tel, 'Hola ' + tec.nombre + ', tengo un problema con mi ' + eq.nombre.toLowerCase() + ' (clave ' + fmtClave(clave) + ').') + '">Tengo un problema</a>' +
+    '<a class="tx" href="' + waLink(tec.tel, 'Hola ' + tec.nombre + ', tengo otro equipo con problemas.') + '">Tengo otro equipo con problemas</a></div>' +
+    (cal ? '<div class="c2"><div class="k">Próximo mantenimiento</div><div class="gd2">' + largo(cal) + '</div><button class="b2" id="bcal">Agregar recordatorio al calendario</button></div>' : '') +
+    '<div class="c2"><h3>¿Quedaste conforme?</h3><p>Tu opinión en Google nos ayuda mucho. Es un minuto.</p><a class="b2" href="' + LINK_RESENA + '">Dejanos tu reseña</a><details><summary>Mostrar código QR</summary><div class="qrg">' + qrSvg(LINK_RESENA) + '</div></details></div>' +
+    '<div class="c2"><h3>Nuestro contacto</h3><a class="b2" href="' + tec.vcf + '">Guardar contacto de ' + tec.nombre + '</a><button class="b2" id="brec">Recomendanos a un conocido</button></div>' +
+    '<div class="c2"><h3>Mis equipos</h3>' + (otros.length ? otros.map(k => '<div class="fila"><b>' + fmtClave(k) + '</b><span><button class="chico sec" data-abrir="' + k + '">Ver</button> <button class="chico sec" data-quitar="' + k + '">Quitar</button></span></div>').join('') : '<small>Acá aparecen los equipos que agregues con su clave.</small>') +
+    '<label>Agregar otro equipo</label><input id="otra" placeholder="Clave del otro sticker" autocomplete="off" autocapitalize="characters"><button class="b2" id="bagregar">Agregar</button><p class="err" id="err"></p></div>' +
+    '<button class="tx" id="bsalir">← Volver</button>';
   const b = id => $(id);
   if (b('vtodos')) b('vtodos').onclick = () => { todos = true; vFicha(); };
   if (b('bcal')) b('bcal').onclick = () => {
