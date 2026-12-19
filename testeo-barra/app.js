@@ -429,7 +429,7 @@ const BRC = { BGH: '#1b3a8c', Surrey: '#111', Midea: '#0aa5e9', Carrier: '#0b2a6
 let HD = null;
 S.hc = { cm: '', ct: '', cl: -1, st: 'aires', sm: '', sl: 0 };
 const hcPintar = () => { S.hcF = true; pintar(); };
-const hcCargar = () => { import('./herramientas-datos.js?v=202612182220').then(m => { HD = m; $('app').dataset.v = ''; hcPintar(); }).catch(() => { S.msg = 'No se pudieron cargar los datos.'; pintar(); }); };
+const hcCargar = () => { import('./herramientas-datos.js?v=202612182222').then(m => { HD = m; $('app').dataset.v = ''; hcPintar(); }).catch(() => { S.msg = 'No se pudieron cargar los datos.'; pintar(); }); };
 const hcUrl = u => /^https:\/\//.test(u || '') ? '<a class="hc-fu" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">Ver fuente</a>' : '';
 const hcEt = e => (e === 'oficial' || e === 'manual de servicio') ? '<span class="hc-et">' + (e === 'oficial' ? 'Fuente oficial' : 'Manual de servicio') + '</span>' : '<span class="hc-et a">' + (e === 'sin dato' ? 'Sin dato: medilo' : 'A confirmar en manual') + '</span>';
 const hcCuenta = o => Object.values(o).reduce((n, a) => n + a.length, 0);
