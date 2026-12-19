@@ -286,7 +286,7 @@ function vConfig() {
   const seg = (k, tit, sub, vals) => fi(tit, sub, '<div class="seg">' + vals.map(([v, n]) => '<button data-acc="opt" data-k="' + k + '" data-v="' + v + '" class="' + (c[k] === v ? 'on' : '') + '">' + n + '</button>').join('') + '</div>');
   const grupo = (tit, cuerpo) => '<div class="gt">' + tit + '</div><div class="grupo">' + cuerpo + '</div>';
   const eqSel = S.p.cfgEq || 'lavarropas';
-  const colores = [['#0b57d0', 'Azul'], ['#0f766e', 'Verde azulado'], ['#b45309', 'Naranja'], ['#9d174d', 'Fucsia'], ['#4338ca', 'Violeta']];
+  const colores = [['#c2500a', 'Naranja taller'], ['#0b57d0', 'Azul'], ['#0f766e', 'Verde azulado'], ['#9d174d', 'Fucsia'], ['#4338ca', 'Violeta']];
   const textos = [['ficha', 'Ficha (día 0)'], ['d5', 'Seguimiento'], ['resena', 'Reseña'], ['mant', 'Mantenimiento'], ['seguimiento', 'Seguimiento largo']];
   return '<div class="top"><h1>Configuración</h1></div><small class="sub">Cuenta de ' + esc(S.tec.nombre) + ' · cada técnico tiene la suya</small>' +
     grupo('Avisos',
@@ -778,7 +778,7 @@ const ACC = {
   itemAdd: () => { const v = lee('nuevoItem'); if (!v) return; const k = S.p.cfgEq || 'lavarropas'; S.items = { ...S.items, [k]: (S.items[k] || []).concat(v) }; setDoc(doc(db, 'config', 'items'), { [k]: S.items[k] }, { merge: true }); pintar(); },
   itemDel: el => { const k = S.p.cfgEq || 'lavarropas'; S.items = { ...S.items, [k]: S.items[k].filter((_, i) => i !== +el.dataset.n) }; setDoc(doc(db, 'config', 'items'), { [k]: S.items[k] }, { merge: true }); pintar(); },
   itemUp: el => { const k = S.p.cfgEq || 'lavarropas', n = +el.dataset.n; if (!n) return; const a = S.items[k].slice(); [a[n - 1], a[n]] = [a[n], a[n - 1]]; S.items = { ...S.items, [k]: a }; setDoc(doc(db, 'config', 'items'), { [k]: a }, { merge: true }); pintar(); },
-  apOrig: () => { guardarCfg({ fondo: 'auto', color: '#0b57d0', letra: 'normal' }); pintar(); },
+  apOrig: () => { guardarCfg({ fondo: 'auto', color: '#c2500a', letra: 'normal' }); pintar(); },
   irInfo: () => ir('info'),
   verMas: el => { S.exp = S.exp || {}; S.exp[el.dataset.k] = !S.exp[el.dataset.k]; pintar(); },
   irStickers: () => ir('stickers'),

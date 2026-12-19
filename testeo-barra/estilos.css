@@ -241,3 +241,55 @@ button.chip2.on{background:var(--color);border-color:var(--color);color:#fff}
 .hc-fu{font-size:.8rem;font-weight:700;color:var(--color)}
 .hc-v{font-size:1.15rem;font-weight:800;margin:2px 0 4px}
 details.card>summary{cursor:pointer}
+
+/* ===== Identidad "taller": chapa, carbón y naranja (igual que la web pública) ===== */
+:root{--color:#c2500a;--carbon:#262b30;--fondo:#eef0f1;--tarjeta:#fff;--texto:#1a1d21;--gris:#565c63;--linea:#cfd3d7;--ok:#147a3f;--mal:#b3261e;
+  --titulo:"Avenir Next Condensed","Roboto Condensed","sans-serif-condensed","Arial Narrow",system-ui,sans-serif}
+:root[data-tema=oscuro]{--fondo:#171a1e;--tarjeta:#232a30;--texto:#eef0f1;--gris:#a9b0b8;--linea:#363e46}
+@media(prefers-color-scheme:dark){:root[data-tema=auto]{--fondo:#171a1e;--tarjeta:#232a30;--texto:#eef0f1;--gris:#a9b0b8;--linea:#363e46}}
+:focus-visible{outline:3px solid #f26a1b;outline-offset:2px}
+h1,h2,.hc-v,.tj b{font-family:var(--titulo);font-weight:700;letter-spacing:.005em}
+h1{font-size:1.7rem;line-height:1.05}h2{font-size:1.25rem;line-height:1.1}
+.tj b{font-size:1.8rem;line-height:1.1}
+
+/* Cabecera: chapa de carbón con filo naranja */
+.cab{background:var(--carbon);color:#fff;border-bottom:3px solid #f26a1b;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px;font-size:.92rem;letter-spacing:.01em}
+.cab b{font-weight:600;color:#ffb27a}
+.cab button{color:#fff}
+
+/* Tarjetas más de taller: esquinas más firmes, sin sombras blandas */
+.card,.tj,.grupo{border-radius:10px}
+.card{padding:12px}
+.grupo{border-radius:12px}
+.fila,.fi{border-color:var(--linea)}
+.gt,.mp-sec{letter-spacing:.02em;text-transform:none;font-size:.82rem;font-weight:700;color:var(--gris)}
+
+/* Botones */
+button{border-radius:8px;border-width:1.5px}
+button.prim{background:var(--color);border-color:var(--color);color:#fff}
+button.prim:active{filter:brightness(.92)}
+button.sec,a.btn,label.fbt,button.chico.gris{border-color:var(--color);color:var(--color)}
+.filtro button.sel,button.chip2.on{background:var(--color);border-color:var(--color)}
+.botones button.eqb.sel{background:var(--carbon);border-color:var(--carbon)}
+button.marca.on,.mp-sq.on{border-color:var(--color);box-shadow:0 0 0 2px var(--color)}
+#nav button.on,.hc-fu{color:var(--color)}
+
+/* El elemento memorable: la clave y el aviso se leen como etiqueta de service */
+.key{border:2px dashed var(--color);border-radius:8px;background:var(--tarjeta);font-family:ui-monospace,Consolas,monospace}
+.tanda{border:2px solid var(--color)}
+.aviso{background:#fff0d9;color:#4a2a00;border-left:4px solid #f26a1b;border-radius:6px}
+:root[data-tema=oscuro] .aviso{background:#3a2a14;color:#ffe2bd}
+@media(prefers-color-scheme:dark){:root[data-tema=auto] .aviso{background:#3a2a14;color:#ffe2bd}}
+
+/* Asa y menú lateral */
+.asa{background:var(--carbon);color:#fff;border-right:3px solid #f26a1b;box-shadow:0 3px 12px rgba(0,0,0,.35)}
+.asa.abierto{border:2px solid #f26a1b;background:var(--carbon)}
+.mpanel{border-radius:22px}
+.mp-b.mas{background:var(--color);border-color:var(--color)}
+
+/* Login */
+.login .card{padding:20px 18px;border-top:4px solid #f26a1b}
+.login h1{margin-bottom:6px}
+button.sw.on{background:var(--ok)}
+.hc-et{background:#e1f3e8}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

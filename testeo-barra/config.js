@@ -59,7 +59,7 @@ export const DEFAULT_CFG = {
   mantAvisos: true, mantDefault: 'ninguno',
   fichaMsg: true, contactoLink: true,
   garantia: 90,
-  fondo: 'auto', color: '#0b57d0', letra: 'normal',
+  fondo: 'auto', color: '#c2500a', letra: 'normal',
   textos: {
     ficha: 'Hola {nombre}, soy {tecnico} de Service Hogar Belgrano.\nTe dejo la ficha {deEquipo}: ahí ves lo que hicimos, la garantía y podés pedir un service cuando lo necesites.\n{link}\nGuardá este mensaje; también podés escanear el QR del sticker y escribir la clave {clave}.{contacto}',
     d5: 'Hola {nombre}, ¿cómo te fue con {equipo} después de la reparación? Nos importa saber si todo anda bien y cómo te atendimos. Contestanos por acá, lo leemos nosotros. Y te recuerdo que también arreglamos aires, heladeras, hornos, cocinas, calefones y secarropas. Si alguien cerca necesita, pasale mi contacto.',
