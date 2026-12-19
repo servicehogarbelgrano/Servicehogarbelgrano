@@ -135,7 +135,7 @@ function vInicio() {
   return '<div class="top"><h1>Inicio</h1>' + filtroHTML() + '</div>' +
     (sig ? '<div class="card tanda"><small>Siguiente aviso (quedan ' + vencen.length + ')</small><h2>' + esc(sig.cliente) + ' · ' + esc(eqAv(sig).nombre) + '</h2><p>' + ETIQ[sig.tipo] + '</p><button class="prim grande" data-acc="enviarAviso" data-id="' + sig.id + '">Enviar por WhatsApp</button><button class="sec" data-acc="noMandar" data-id="' + sig.id + '">No mandar</button></div>' : '') +
     '<div class="card"><h2>Para hoy</h2>' + (vencen.length ? (E.h ? vencen : vencen.slice(0, MAXH)).map(fila).join('') + mas(vencen.length - MAXH, 'h') : '<p class="vacio">Nada para hoy.</p>') + '</div>' +
-    '<div class="atajos"><button class="prim" data-nav="equipos">Equipos</button><button class="sec" data-acc="irEnviados">Enviados</button><button class="sec" data-acc="irCobros">Cobros</button></div>' +
+    '<div class="atajos"><button class="prim" data-nav="clientes">+ Service</button><button class="sec" data-nav="equipos">Equipos</button><button class="sec" data-acc="irEnviados">Enviados</button><button class="sec" data-acc="irCobros">Cobros</button></div>' +
     '<div class="tarjetas chicas"><div class="tj"><b>' + movs.length + '</b><span>Services del mes</span></div><div class="tj"><b>' + vencen.length + '</b><span>Para hoy</span></div><div class="tj"><b>' + S.clientes.filter(c => { const eq = equiposDe(c.id); return !eq.length || eq.some(esMio); }).length + '</b><span>Clientes</span></div><div class="tj"><b>' + S.equipos.filter(esMio).length + '</b><span>Equipos</span></div></div>' +
     respAviso() +
     respPres() +
@@ -230,14 +230,15 @@ async function achicarFoto(file) {
 }
 function vNuevoService() {
   const e = S.equipos.find(x => x.id === S.p.id); if (!e) return '';
-  const f = S.p.form, c = S.cfg, ed = !!S.p.editId;
+  const f = S.p.form, c = S.cfg, ed = !!S.p.editId, abierto = S.p.masOpc != null ? S.p.masOpc : ed;
   return '<div class="top"><h1>' + (ed ? 'Editar service' : 'Nuevo service') + '</h1><small>Clave ' + fmtClave(e.id) + '</small></div><div class="card">' +
     '<div class="fila"><div><b>' + esc(eqDe(e).nombre) + ' ' + esc(e.marca) + ' ' + esc(e.modelo) + '</b><br><small>' + (ed ? 'Estás corrigiendo un service ya guardado. Los avisos ya creados no se tocan, salvo que cambies la fecha.' : 'Este service se carga en este equipo. Si es otro equipo, creá uno nuevo desde el cliente.') + '</small></div></div>' +
     '<label>Qué se hizo</label><div class="botones">' + (S.items[f.equipo] || []).concat(f.items.filter(i => i !== 'Otro' && !(S.items[f.equipo] || []).includes(i)), ['Otro']).map(i => '<button type="button" data-acc="svcItem" data-v="' + esc(i) + '" class="itb ' + (f.items.includes(i) ? 'sel' : '') + '">' + (f.items.includes(i) ? '✓ ' : '') + esc(i) + '</button>').join('') + '</div>' +
+    '<label>Cobrado (solo para vos, el cliente no lo ve) ' + ayuda('Anotá lo que cobraste como recordatorio. No aparece en la ficha del cliente. Después lo ves todo junto en Mantenimiento > Cobros, desde Inicio.') + '</label><div class="dos"><span class="nm"><input id="cobro" type="number" inputmode="decimal" placeholder="$ monto" value="' + esc(f.cobro) + '"><b id="cfmt" class="pfmt">' + (+f.cobro ? $$(f.cobro) : '') + '</b></span><input id="cobroNota" placeholder="Nota (ej: efectivo, debe)" value="' + esc(f.cobroNota) + '"></div>' +
+    '<button type="button" class="sec masb" data-acc="svcMas">' + (abierto ? 'Menos opciones' : 'Más opciones: detalle, fecha, garantía, fotos y avisos') + '</button><div id="masOpc"' + (abierto ? '' : ' hidden') + '>' +
     '<label>Detalle</label><textarea id="detalle" rows="3">' + esc(f.detalle) + '</textarea>' +
     '<label>Motivo / falla</label><input id="motivo" value="' + esc(f.motivo) + '" placeholder="Ej: el horno no prendía">' +
     '<div class="dos"><div><label>Garantía (días)</label><input id="gar" type="number" value="' + f.garantia + '"></div><div><label>Fecha</label><input id="fecha" type="date" value="' + f.fecha + '"></div></div>' +
-    '<label>Cobrado (solo para vos, el cliente no lo ve) ' + ayuda('Anotá lo que cobraste como recordatorio. No aparece en la ficha del cliente. Después lo ves todo junto en Mantenimiento > Cobros, desde Inicio.') + '</label><div class="dos"><span class="nm"><input id="cobro" type="number" inputmode="decimal" placeholder="$ monto" value="' + esc(f.cobro) + '"><b id="cfmt" class="pfmt">' + (+f.cobro ? $$(f.cobro) : '') + '</b></span><input id="cobroNota" placeholder="Nota (ej: efectivo, debe)" value="' + esc(f.cobroNota) + '"></div>' +
     (ed ? '' : '<label>Mantenimiento ' + ayuda('Ninguno: no se avisa. Seguimiento: un aviso corto para preguntar cómo anda. Mantenimiento: aviso para volver a hacer el service (aires, lavarropas con abono, etc.).') + '</label><div class="botones">' + ['ninguno', 'seguimiento', 'mantenimiento'].map(t => '<button type="button" data-acc="svcMant" data-v="' + t + '" class="' + (f.mant === t ? 'sel' : '') + '">' + t[0].toUpperCase() + t.slice(1) + '</button>').join('') + '</div>' +
     (f.mant === 'mantenimiento' ? '<label>Avisar dentro de</label><div class="botones">' + [3, 6, 12].map(m => '<button type="button" data-acc="svcMeses" data-v="' + m + '" class="' + (f.meses === m ? 'sel' : '') + '">' + m + ' meses</button>').join('') + '</div>' : '') +
     '<label>Reseña ' + ayuda('Sí: a los ' + c.resenaDias + ' días te aparece el aviso para pedir la reseña de Google. No: no se crea ningún aviso.') + '</label><div class="botones"><button type="button" data-acc="svcResena" data-v="1" class="' + (f.resena ? 'sel' : '') + '">Sí</button><button type="button" data-acc="svcResena" data-v="0" class="' + (!f.resena ? 'sel' : '') + '">No</button></div>') +
@@ -245,6 +246,7 @@ function vNuevoService() {
     '<p class="fest" id="fotoSt">' + esc(f.fotoMsg || ((f.fotos || []).length ? '✓ ' + f.fotos.length + (f.fotos.length === 1 ? ' foto lista' : ' fotos listas') + ' (máximo 3)' : 'Todavía no agregaste fotos.')) + '</p>' +
     ((f.fotos || []).length < 3 ? '<div class="botones"><label class="btn sec fbt">📷 Sacar foto<input id="fotoCam" class="fin" type="file" accept="image/*" capture="environment"></label><label class="btn sec fbt">🖼 Galería<input id="fotoGal" class="fin" type="file" accept="image/*" multiple></label></div>' : '') +
     '<label>Realizado por</label><div class="botones">' + Object.values(TECNICOS).map(t => '<button type="button" data-acc="svcTec" data-v="' + t.nombre + '" class="' + (f.tecnico === t.nombre ? 'sel' : '') + '">' + t.nombre + '</button>').join('') + '</div>' +
+    '</div>' +
     '<p class="err" id="err"></p><button class="prim grande" data-acc="guardarService">' + (ed ? 'Guardar cambios' : 'Guardar service') + '</button><button class="sec" data-acc="atras">Cancelar</button></div>';
 }
 const fraseDe = (eq, i) => { const k = eq + ':' + String(i).toLowerCase(), b = String(i).toLowerCase(); return (S.frases && S.frases[k]) || FRASES[k] || FRASES[b] || ''; };
@@ -714,6 +716,7 @@ const ACC = {
   fotoDel: el => { guardarForm(); S.p.form.fotos.splice(+el.dataset.i, 1); pintar(); },
   svcEq: el => { guardarForm(); S.p.form.equipo = el.dataset.v; S.p.form.items = []; S.p.form.detalleEditado = false; pintar(); },
   svcItem: el => { guardarForm(); const f = S.p.form, i = el.dataset.v; f.items = f.items.includes(i) ? f.items.filter(x => x !== i) : f.items.concat(i); pintar(); },
+  svcMas: () => { guardarForm(); const f = S.p; f.masOpc = !(f.masOpc != null ? f.masOpc : !!f.editId); pintar(); },
   svcMant: el => { guardarForm(); S.p.form.mant = el.dataset.v; pintar(); },
   svcMeses: el => { guardarForm(); S.p.form.meses = +el.dataset.v; pintar(); },
   svcResena: el => { guardarForm(); S.p.form.resena = el.dataset.v === '1'; pintar(); },

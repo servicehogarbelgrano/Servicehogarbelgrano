@@ -328,3 +328,8 @@ button.sec{border-width:2px}
 .tarjetas.chicas .tj b{font-size:1.5rem}
 .tarjetas.chicas .tj span{font-size:.66rem}
 .atajos{margin:12px 0 4px}
+
+/* ===== Service rápido ===== */
+.atajos button{padding:12px 2px;font-size:.88rem}
+#masOpc{padding-top:2px}
+button.masb.sec{margin:14px 0 4px;border-style:dashed}
