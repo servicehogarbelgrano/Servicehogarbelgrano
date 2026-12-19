@@ -315,3 +315,16 @@ button.sec{border-width:2px}
 .filtro button.sel{background:var(--carbon);color:#fff}
 :root[data-tema=oscuro] .card,:root[data-tema=oscuro] .tj{border-top-color:#f26a1b}
 @media(prefers-color-scheme:dark){:root[data-tema=auto] .card{border-top-color:#f26a1b}}
+
+/* ===== Estructura de Inicio: lo urgente arriba, números chicos abajo ===== */
+.top{margin-bottom:2px}
+.fila:has(>.bts){flex-wrap:wrap}
+.fila:has(>.bts)>div:first-child{flex:1 1 100%;min-width:0}
+.fila>.bts{flex-direction:row;width:100%;gap:8px}
+.fila>.bts button{flex:1;margin:0;padding:11px 8px}
+.card.tanda .grande{margin-bottom:4px}
+.tarjetas.chicas{margin:12px 0}
+.tarjetas.chicas .tj{padding:7px 2px 6px;border-bottom-width:3px}
+.tarjetas.chicas .tj b{font-size:1.5rem}
+.tarjetas.chicas .tj span{font-size:.66rem}
+.atajos{margin:12px 0 4px}
