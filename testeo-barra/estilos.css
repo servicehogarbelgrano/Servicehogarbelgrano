@@ -293,3 +293,25 @@ button.marca.on,.mp-sq.on{border-color:var(--color);box-shadow:0 0 0 2px var(--c
 button.sw.on{background:var(--ok)}
 .hc-et{background:#e1f3e8}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ===== Segunda pasada: más carácter ===== */
+body{background:var(--fondo)}
+.top h1{font-size:2.1rem;text-transform:none}
+.tarjetas{gap:6px}
+.tj{background:var(--carbon);border:0;border-bottom:4px solid #f26a1b;border-radius:8px;padding:12px 4px 10px;color:#fff}
+.tj b{font-size:2.2rem;color:#fff}
+.tj span{color:#c9ced3;font-size:.74rem}
+.tj:nth-child(2) b{color:#ff9a55}
+.card{border:1px solid var(--linea);border-top:3px solid var(--carbon);border-radius:8px;padding:12px 14px;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+.card h2{padding-bottom:6px;margin-bottom:4px;border-bottom:1px solid var(--linea)}
+.card.tanda{border:2px solid var(--carbon);border-top:8px solid #f26a1b;background:var(--tarjeta)}
+.card.tanda h2{border:0;font-size:1.5rem}
+button.prim{font-weight:700;letter-spacing:.01em;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+button.prim:active{box-shadow:none;transform:translateY(1px)}
+button.sec{border-width:2px}
+.atajos button{padding:12px 6px;font-size:1rem}
+.fila b{font-family:var(--titulo);font-size:1.12rem;font-weight:700}
+.filtro{background:var(--linea);border-radius:8px;padding:2px}.filtro button{border:0;border-radius:6px;background:transparent;color:var(--gris)}
+.filtro button.sel{background:var(--carbon);color:#fff}
+:root[data-tema=oscuro] .card,:root[data-tema=oscuro] .tj{border-top-color:#f26a1b}
+@media(prefers-color-scheme:dark){:root[data-tema=auto] .card{border-top-color:#f26a1b}}
