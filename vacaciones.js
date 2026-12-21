@@ -1,7 +1,6 @@
-/* Cartel emergente de vacaciones. Se muestra una vez por visita y se retira solo desde el 9 de enero de 2027. */
+/* Cartel emergente de vacaciones. Se muestra en cada página que se abre y se retira solo desde el 9 de enero de 2027. */
 (function () {
   if (new Date() >= new Date(2027, 0, 9)) return;
-  try { if (sessionStorage.getItem("vacOk")) return; } catch (e) {}
   function armar() {
     if (document.getElementById("vacPop")) return;
     var f = document.createElement("div");
@@ -31,7 +30,6 @@
     b.textContent = "Entendido";
     b.style.cssText = "display:block;width:100%;background:#fff;color:#262B30;border:2px solid #262B30;font:700 17px Barlow,Arial,sans-serif;padding:11px 16px;border-radius:8px;cursor:pointer";
     function cerrar() {
-      try { sessionStorage.setItem("vacOk", "1"); } catch (e) {}
       document.removeEventListener("keydown", tecla);
       if (f.parentNode) f.parentNode.removeChild(f);
     }
