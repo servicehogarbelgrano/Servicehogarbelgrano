@@ -22,7 +22,7 @@
     p2.textContent = "Volvemos el lunes 11 de enero. Podés dejarnos tu consulta por WhatsApp y te respondemos al volver.";
     p2.style.cssText = "margin:0 0 18px;font-size:17px;line-height:1.4";
     var w = document.createElement("a");
-    w.href = "https://wa.me/5491167489192?text=" + encodeURIComponent("Hola, les escribo por una consulta. Vi que están de vacaciones.");
+    w.href = "/contacto/";
     w.textContent = "Dejar consulta por WhatsApp";
     w.style.cssText = "display:block;background:#147A3F;color:#fff;text-decoration:none;font-weight:700;font-size:18px;padding:13px 16px;border-radius:8px;margin-bottom:10px";
     var b = document.createElement("button");
