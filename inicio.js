@@ -386,3 +386,9 @@ var EQP = [
       t.appendChild(it);
     })(i);
   })();
+
+/* Cartel de vacaciones: se oculta solo desde el 9 de enero de 2027 */
+(function () {
+  var v = document.getElementById("vacaciones");
+  if (v && new Date() >= new Date(2027, 0, 9)) v.parentNode.removeChild(v);
+})();
