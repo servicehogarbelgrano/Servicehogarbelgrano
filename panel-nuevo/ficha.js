@@ -9,6 +9,11 @@ const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentin
 const guardadas = () => { try { return JSON.parse(localStorage.getItem('claves') || '[]'); } catch (_) { return []; } };
 const guardar = l => { try { localStorage.setItem('claves', JSON.stringify(l)); } catch (_) {} };
 const tecPorNombre = n => POR_NOMBRE[n] || POR_NOMBRE.Mauricio;
+// Técnico agregado desde el panel: busca su nombre y WhatsApp. Si no está (o se quitó), atiende Mauricio.
+async function traerContactos(nombres) {
+  if (nombres.every(n => !n || POR_NOMBRE[n])) return;
+  try { const s = await getDoc(doc(db, 'presupuestos_pub', '_contactos')); ((s.exists() && s.data().contactos) || []).forEach(t => { if (t.nombre && t.tel && !POR_NOMBRE[t.nombre]) POR_NOMBRE[t.nombre] = { nombre: t.nombre, tel: t.tel, vcf: '' }; }); } catch (_) {}
+}
 let actual = null, todos = false;
 
 async function cargar(clave) {
@@ -18,6 +23,7 @@ async function cargar(clave) {
   try { e = await getDoc(doc(db, 'equipos', k)); } catch (_) { throw new Error('No se pudo conectar. Revisá tu internet.'); }
   if (!e.exists()) return null;
   const s = await getDocs(collection(db, 'equipos', k, 'services'));
+  await traerContactos([e.data().tecnicoAlta, ...s.docs.map(d => d.data().tecnico)]);
   return { clave: k, e: e.data(), svcs: s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.fecha.localeCompare(a.fecha)) };
 }
 
@@ -96,7 +102,7 @@ function vFicha() {
     '<a class="tx" href="' + waLink(tec.tel, 'Hola ' + tec.nombre + ', tengo otro equipo con problemas.') + '">Tengo otro equipo con problemas</a></div>' +
     (cal ? '<div class="c2"><div class="k">Próximo mantenimiento</div><div class="gd2">' + largo(cal) + '</div><button class="b2" id="bcal">Agregar recordatorio al calendario</button></div>' : '') +
     '<div class="c2"><h3>¿Quedaste conforme?</h3><p>Tu opinión en Google nos ayuda mucho. Es un minuto.</p><a class="b2" href="' + LINK_RESENA + '">Dejanos tu reseña</a><details><summary>Mostrar código QR</summary><div class="qrg">' + qrSvg(LINK_RESENA) + '</div></details></div>' +
-    '<div class="c2"><h3>Nuestro contacto</h3><a class="b2" href="' + tec.vcf + '">Guardar contacto de ' + tec.nombre + '</a><button class="b2" id="brec">Recomendanos a un conocido</button></div>' +
+    '<div class="c2"><h3>Nuestro contacto</h3>' + (tec.vcf ? '<a class="b2" href="' + tec.vcf + '">Guardar contacto de ' + tec.nombre + '</a>' : '') + '<button class="b2" id="brec">Recomendanos a un conocido</button></div>' +
     '<div class="c2"><h3>Mis equipos</h3>' + (otros.length ? otros.map(k => '<div class="fila"><b>' + fmtClave(k) + '</b><span><button class="chico sec" data-abrir="' + k + '">Ver</button> <button class="chico sec" data-quitar="' + k + '">Quitar</button></span></div>').join('') : '<small>Acá aparecen los equipos que agregues con su clave.</small>') +
     '<label>Agregar otro equipo</label><input id="otra" placeholder="Clave del otro sticker" autocomplete="off" autocapitalize="characters"><button class="b2" id="bagregar">Agregar</button><p class="err" id="err"></p></div>' +
     '<button class="tx" id="bsalir">← Volver</button>';

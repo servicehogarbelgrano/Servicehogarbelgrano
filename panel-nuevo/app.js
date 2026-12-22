@@ -2,7 +2,7 @@ import qrcode from './qrcode.mjs';
 import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, eqDe, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612162145';
 
 // Los módulos de Firebase se bajan a la vez (antes, uno por uno)
-const [{ initializeApp }, { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut }, { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDocs, onSnapshot, query, where, writeBatch, setDoc, deleteDoc, arrayUnion }] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
+const [{ initializeApp }, { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut }, { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, getDocs, onSnapshot, terminate, clearIndexedDbPersistence, query, where, writeBatch, setDoc, deleteDoc, arrayUnion }] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
 
 const app = initializeApp(firebaseConfig);
 const controlListo = protegerApp(app); // App Check arranca ya, pero sin frenar la pantalla
@@ -34,7 +34,31 @@ $('entrar').onclick = async () => {
   try { await signInWithPopup(auth, prov, browserPopupRedirectResolver); }
   catch (e) { if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') await signInWithRedirect(auth, prov, browserPopupRedirectResolver); else if (e.code !== 'auth/popup-closed-by-user') $('lerr').textContent = 'No se pudo entrar: ' + (e.code || e.message); }
 };
-onAuthStateChanged(auth, u => {
+// Técnicos agregados desde Configuración (colección "tecnicos"; las reglas de la base solo dejan escribirla al dueño).
+const FIJOS = new Set(Object.keys(TECNICOS));
+const tecCompleto = d => !!(d && d.nombre && d.letra && d.tel);
+function ponerTecnicos(l) {
+  Object.keys(TECNICOS).forEach(m => { if (!FIJOS.has(m)) { delete POR_NOMBRE[TECNICOS[m].nombre]; delete TECNICOS[m]; } });
+  l.forEach(d => { if (!FIJOS.has(d.mail) && tecCompleto(d) && !POR_NOMBRE[d.nombre]) POR_NOMBRE[d.nombre] = TECNICOS[d.mail] = { nombre: d.nombre, letra: d.letra, tel: d.tel, vcf: '' }; });
+}
+const avisoLogin = t => { $('lerr').textContent = t; try { sessionStorage.setItem('shAviso', t); } catch (_) {} };
+try { const t = sessionStorage.getItem('shAviso'); if (t) { $('lerr').textContent = t; sessionStorage.removeItem('shAviso'); } } catch (_) {}
+async function rechazar(texto, borrar) {
+  avisoLogin(texto); unsubs.forEach(f => f()); unsubs = []; S.tec = null;
+  // si antes tenía acceso, borra de este celular la copia de los datos de clientes
+  if (borrar && conSesion) { try { await terminate(db); await clearIndexedDbPersistence(db); } catch (_) {} }
+  signOut(auth);
+}
+// Mail que no es de los fijos: pregunta a la base. Si no está en la lista, las reglas no dejan ni leer.
+async function buscarTecnico(u, mail) {
+  await controlListo;
+  for (let i = 0; i < 2; i++) {
+    try { const s = await getDoc(doc(db, 'tecnicos', mail)); return s.exists() ? { mail, ...s.data() } : null; }
+    catch (e) { if (e.code !== 'permission-denied') throw e; if (!i) await u.getIdToken(true).catch(() => {}); }
+  }
+  return null;
+}
+onAuthStateChanged(auth, async u => {
   unsubs.forEach(f => f()); unsubs = [];
   S.user = u;
   if (!u) {
@@ -45,8 +69,18 @@ onAuthStateChanged(auth, u => {
     return;
   }
   const mail = (u.email || '').toLowerCase();
-  S.tec = TECNICOS[mail] || null;
-  if (!S.tec) { $('lerr').textContent = 'Este mail (' + mail + ') no está habilitado.'; signOut(auth); return; }
+  S.tec = FIJOS.has(mail) ? TECNICOS[mail] : null;
+  if (!S.tec) {
+    $('lerr').textContent = 'Comprobando el acceso…';
+    let d; try { d = await buscarTecnico(u, mail); }
+    catch (_) { if (S.user !== u) return; document.documentElement.classList.remove('sesion'); $('login').hidden = false; $('lerr').textContent = 'No se pudo comprobar el acceso. Revisá tu internet y volvé a abrir el panel.'; return; }
+    if (S.user !== u) return;
+    if (!d) return rechazar('Este mail (' + mail + ') no está habilitado.', true);
+    if (!tecCompleto(d)) return rechazar('A este mail (' + mail + ') le falta cargar nombre y WhatsApp. Se completa desde Configuración, en la cuenta de Mauricio.');
+    ponerTecnicos([d]); S.tec = TECNICOS[mail] || null;
+    if (!S.tec) return rechazar('Este mail (' + mail + ') no está habilitado.');
+  }
+  $('lerr').textContent = '';
   try { localStorage.setItem('shSesion', '1'); conSesion = true; } catch (_) {}
   $('login').hidden = true; $('app').hidden = false; $('nav').hidden = false;
   S.filtro = 'mine'; iniciar();
@@ -62,6 +96,16 @@ function escuchar(ref, fn) {
 }
 let reintento = false, controlOk = false; controlListo.then(() => { controlOk = true; });
 function iniciar() {
+  const yo = S.user, miMail = (yo.email || '').toLowerCase(), afuera = () => rechazar('Este mail (' + miMail + ') no está habilitado.', true);
+  unsubs.push(onSnapshot(collection(db, 'tecnicos'), s => {
+    S.tecs = s.docs.map(d => ({ ...d.data(), mail: d.id })); ponerTecnicos(S.tecs);
+    if (!FIJOS.has(miMail) && !TECNICOS[miMail] && !s.metadata.fromCache) return afuera();
+    pintar();
+  }, async err => {
+    // le sacaron el acceso con el panel abierto: confirma con la base y lo saca
+    if (FIJOS.has(miMail) || err.code !== 'permission-denied') return;
+    const d = await buscarTecnico(yo, miMail).catch(() => 1); if (!d && S.user === yo) afuera();
+  }));
   escuchar(collection(db, 'clientes'), s => S.clientes = s.docs.map(d => ({ id: d.id, ...d.data() })));
   escuchar(collection(db, 'equipos'), s => S.equipos = s.docs.map(d => ({ id: d.id, ...d.data() })));
   escuchar(query(collection(db, 'avisos'), where('estado', '==', 'pendiente')), s => S.avisos = s.docs.map(d => ({ id: d.id, ...d.data() })));
@@ -111,7 +155,7 @@ const tecDe = nombre => POR_NOMBRE[nombre] || S.tec;
 function vars(a, extra = {}) {
   const t = tecDe(a.tecnico);
   const eq = eqAv(a);
-  return { nombre: primerNombre(a.cliente), equipo: eq.art, deEquipo: eq.art.startsWith('el ') ? 'del ' + eq.art.slice(3) : 'de ' + eq.art, tecnico: t.nombre, clave: fmtClave(a.clave), link: FICHA_URL + '#' + normClave(a.clave), contacto: S.cfg.contactoLink ? '\nGuardá mi contacto: ' + t.vcf : '', ...extra };
+  return { nombre: primerNombre(a.cliente), equipo: eq.art, deEquipo: eq.art.startsWith('el ') ? 'del ' + eq.art.slice(3) : 'de ' + eq.art, tecnico: t.nombre, clave: fmtClave(a.clave), link: FICHA_URL + '#' + normClave(a.clave), contacto: S.cfg.contactoLink && t.vcf ? '\nGuardá mi contacto: ' + t.vcf : '', ...extra };
 }
 const textoAviso = a => relleno(S.cfg.textos[({ d5: 'd5', resena: 'resena', mant: 'mant', seg: 'seguimiento' })[a.tipo]], vars(a));
 const ETIQ = { d5: 'Seguimiento', resena: 'Pedir reseña', mant: 'Mantenimiento', seg: 'Seguimiento' };
@@ -354,12 +398,24 @@ function vConfig() {
     grupo('Ayuda',
       fi('Cómo funciona cada cosa', '', '<button class="lnk" data-acc="irInfo">Ver info</button>') +
       fi('<span class="lnk" data-acc="irStickers">Stickers hoja A3 ›</span>', '16 por hoja. Tocá el nombre para verlos.', '<button class="lnk" data-acc="stickersPdf">Imprimir o enviar</button>')) +
-    (S.tec.nombre === 'Mauricio' ? grupo('Técnicos habilitados (solo dueño)', '<div class="fi"><input id="nuevoTec" class="mini" type="email" placeholder="mail@gmail.com"><button class="lnk" data-acc="addTec">Habilitar</button></div>') : '') +
+    (S.tec.nombre === 'Mauricio' ? tecnicosHTML(grupo) : '') +
     '<div class="gt">Abrir WhatsApp con…</div><div class="grupo"><div class="fi col"><small>Para los botones de enviar clave, presupuesto o avisos. Se guarda solo en este celular. Si tenés WhatsApp y WhatsApp Business, elegí cuál abrir o que te pregunte cada vez.</small><div class="botones">' + [['auto', 'Automático'], ['normal', 'WhatsApp'], ['business', 'WhatsApp Business'], ['preguntar', 'Preguntar siempre']].map(([v, n]) => '<button type="button" data-acc="waApp" data-v="' + v + '" class="' + (waApp() === v ? 'sel' : '') + '">' + n + '</button>').join('') + '</div></div></div>' +
     '<div class="gt">Respaldo completo (con fotos)</div><div class="grupo"><div class="fi col"><small>Baja un archivo con todos los clientes, equipos, services y fotos. Guardalo en Drive, iCloud o la compu. Último: ' + (S.ultTs ? cuandoResp(S.ultTs) : S.ultResp ? fechaCorta(S.ultResp) : 'ninguno') + '</small><div id="respEst">' + (window.__resp ? '<p>Respaldo listo (' + window.__resp.n + ' registros, ' + Math.round(window.__resp.blob.size / 1024) + ' KB). Guardalo ahora:</p><button class="prim" data-acc="respaldoGuardar">Guardar / compartir archivo</button>' : '') + '</div><button class="prim" data-acc="respaldoCompleto">Hacer respaldo completo</button></div></div>' +
     '<div class="gt">Aplicación</div><div class="grupo"><div class="fi"><div class="ft"><b>Versión</b><small>' + esc(String(window.__ver || '—')) + '</small></div><button class="prim chico" data-acc="actualizar">Actualizar</button></div></div>' +
     '<button class="lnk salir" data-acc="salir">Cerrar sesión</button>';
 }
+
+function tecnicosHTML(grupo) {
+  const fila = (t, sub, btn) => '<div class="fi"><div class="ft"><b>' + esc(t) + '</b><small style="overflow-wrap:anywhere">' + esc(sub) + '</small></div><div class="fc">' + btn + '</div></div>';
+  const n = S.p.tecNuevo;
+  return grupo('Quién puede entrar (solo dueño)',
+    [...FIJOS].map(m => fila(TECNICOS[m].nombre + ' · letra ' + TECNICOS[m].letra, m, '<small>Fijo</small>')).join('') +
+    (S.tecs || []).filter(d => !FIJOS.has(d.mail)).map(d => fila(tecCompleto(d) ? d.nombre + ' · letra ' + d.letra : 'Falta nombre y WhatsApp', d.mail, (tecCompleto(d) ? '' : '<button class="lnk" data-acc="tecForm" data-v="' + esc(d.mail) + '">Completar</button>') + '<button class="lnk gris" data-acc="tecQuitar" data-v="' + esc(d.mail) + '">Quitar</button>')).join('') +
+    (n == null ? '<div class="fi"><button class="lnk" data-acc="tecForm" data-v="">+ Habilitar un técnico</button></div>'
+      : '<div class="fi col"><small>El mail tiene que ser el de su cuenta de Google. Va a poder ver y cargar todos los clientes.</small><input id="nuevoTec" type="email" autocapitalize="none" autocomplete="off" placeholder="mail@gmail.com" value="' + esc(n) + '"' + (n ? ' readonly' : '') + '><input id="tecNom" maxlength="15" autocomplete="off" placeholder="Nombre"><input id="tecTel" type="tel" autocomplete="off" placeholder="WhatsApp, ej: 11 2345 6789"><p id="tecErr" class="err"></p><button class="prim" data-acc="addTec">Habilitar</button><button class="lnk gris" data-acc="tecForm" data-v="no">Cancelar</button></div>'));
+}
+// Nombre y WhatsApp de los técnicos agregados, para que la ficha y el presupuesto del cliente le escriban al que corresponde.
+const contactosPub = l => ({ contactos: l.filter(d => !FIJOS.has(d.mail) && tecCompleto(d)).map(d => ({ nombre: d.nombre, tel: d.tel })) });
 
 function vInfo() {
   const it = [['Clave del equipo', 'Es del equipo, no de cada service. Se crea una sola vez, cuando das de alta el equipo. Empieza con la letra del técnico (M o B). Escribila a mano en el sticker.'], ['Enviar la ficha por WhatsApp', 'Abre WhatsApp con el mensaje armado y el link con la clave. Vos solo tocás enviar. Está al crear el equipo, arriba en cada equipo y tocando la clave.'], ['Para hoy', 'En Inicio aparecen los avisos de hoy y los atrasados. Tocás Enviar, se abre WhatsApp, enviás y pasa al siguiente. "No mandar" lo descarta.'], ['Seguimiento y reseña', 'Se crean solos al guardar un service (a los días que configures). En cada service podés poner reseña Sí o No.'], ['Mantenimiento', 'Ninguno, seguimiento o mantenimiento. Arranca en Ninguno. Podés cambiarlo al cargar el service o después, desde el equipo.'], ['Garantía', 'Por defecto 90 días. En cada service podés cambiarla. La ficha del cliente calcula sola el vencimiento.'], ['Sin internet', 'Todo lo que cargues se guarda en el celu y se sube solo cuando vuelve la señal. Si ves el cartel de sin conexión, seguí trabajando normal.'], ['Dos técnicos', 'Cada service dice quién lo hizo. Si lo hicieron los dos, se ponen de acuerdo y lo anota uno solo.'], ['Dado de baja', 'Si el cliente saca un equipo de Mis equipos porque ya no lo tiene, acá figura como dado de baja y se frenan los avisos. Se puede reactivar.'], ['Pasar a Excel', 'En Equipos, baja un archivo con la lista que estés viendo.']];
@@ -663,7 +719,30 @@ const ACC = {
       const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nom; a.click();
     } catch (e) { if (e && e.name !== 'AbortError') { S.msg = 'No se pudo abrir el PDF.'; pintar(); } }
   },
-  addTec: () => { const m = lee('nuevoTec').toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(m)) return; setDoc(doc(db, 'tecnicos', m), { alta: hoyISO() }); S.msg = 'Mail habilitado en la base: ' + m; pintar(); },
+  tecForm: el => { const v = el.dataset.v; if (v === 'no') delete S.p.tecNuevo; else S.p.tecNuevo = v; S.msg = ''; pintar(); },
+  addTec: () => {
+    const mail = lee('nuevoTec').toLowerCase(), tel = limpiarTel(lee('tecTel')), err = t => { $('tecErr').textContent = t; };
+    let nombre = lee('tecNom').replace(/\s+/g, ' '); nombre = nombre.charAt(0).toUpperCase() + nombre.slice(1);
+    if (!/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(mail)) return err('El mail no parece válido.');
+    if (!/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]{2,15}$/.test(nombre)) return err('Poné el nombre, solo letras.');
+    if (!tel) return err('El WhatsApp no parece válido.');
+    const otros = (S.tecs || []).filter(d => d.mail !== mail);
+    if (FIJOS.has(mail) || (S.tecs || []).some(d => d.mail === mail && tecCompleto(d))) return err('Ese mail ya está habilitado.');
+    if ([...Object.values(TECNICOS), ...otros].some(t => t.nombre && plano(t.nombre) === plano(nombre))) return err('Ya hay un técnico con ese nombre. Agregale la inicial del apellido.');
+    const usadas = new Set([...Object.values(TECNICOS), ...otros].map(t => t.letra));
+    const letra = [...plano(nombre).toUpperCase(), ...LETRAS].find(x => LETRAS.includes(x) && !usadas.has(x));
+    if (!letra) return err('No quedan letras libres.');
+    const d = { nombre, letra, tel, alta: hoyISO() }, b = writeBatch(db);
+    b.set(doc(db, 'tecnicos', mail), d); b.set(doc(db, 'presupuestos_pub', '_contactos'), contactosPub([...otros, { mail, ...d }]));
+    b.commit().then(() => { S.msg = nombre + ' ya puede entrar con ' + mail + '. Sus claves empiezan con ' + letra + '.'; pintar(); }).catch(e => { S.msg = 'No se pudo habilitar: ' + e.code; pintar(); });
+    delete S.p.tecNuevo; S.msg = navigator.onLine ? 'Guardando…' : 'Sin internet: se habilita cuando vuelva la conexión.'; pintar();
+  },
+  tecQuitar: el => {
+    const mail = el.dataset.v, d = (S.tecs || []).find(x => x.mail === mail); if (!d || FIJOS.has(mail)) return;
+    if (!confirm('¿Quitar el acceso a ' + (d.nombre || mail) + '? Sus clientes y services quedan guardados.')) return;
+    const b = writeBatch(db); b.delete(doc(db, 'tecnicos', mail)); b.set(doc(db, 'presupuestos_pub', '_contactos'), contactosPub(S.tecs.filter(x => x.mail !== mail)));
+    b.commit().then(() => { S.msg = (d.nombre || mail) + ' ya no puede entrar.'; pintar(); }).catch(e => { S.msg = 'No se pudo quitar: ' + e.code; pintar(); });
+  },
   salir: () => signOut(auth)
 };
 async function borrarEquipoDatos(clave) {
@@ -823,7 +902,7 @@ const PRES_EQ = {
 const NOTAS_DEF = 'Forma de pago: a convenir. Los precios pueden variar si cambian las condiciones de la obra. Los materiales no incluidos en el detalle se presupuestan aparte.';
 const minus = s => s.charAt(0).toLowerCase() + s.slice(1);
 // Numeración correlativa compartida: M-0001, B-0002… (la letra dice quién lo hizo). Si se borra el último, ese número se reutiliza.
-const sigNumero = letra => { let m = 0; S.presup.forEach(x => { const r = /^[MB]-(\d+)$/.exec(x.numero || ''); if (r) m = Math.max(m, +r[1]); }); return letra + '-' + String(m + 1).padStart(4, '0'); };
+const sigNumero = letra => { let m = 0; S.presup.forEach(x => { const r = /^[A-Z]-(\d+)$/.exec(x.numero || ''); if (r) m = Math.max(m, +r[1]); }); return letra + '-' + String(m + 1).padStart(4, '0'); };
 function presNuevo(id) {
   return { id, numero: sigNumero(S.tec.letra), fecha: hoyISO(), validez: 15, cliente: { nombre: '', tel: '', dir: '' }, tecnico: S.tec.nombre, items: [], precio: '', texto: '', textoEditado: false, notas: NOTAS_DEF, estado: 'pendiente', eq: 'aire' };
 }

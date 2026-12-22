@@ -103,6 +103,7 @@ async function responder(estado) {
   ref = doc(db, 'presupuestos_pub', id);
   try { const s = await getDoc(ref); if (!s.exists()) return ($('app').innerHTML = '<p class="err">No encontramos este presupuesto. Escribinos por WhatsApp y lo vemos.</p>'); p = s.data(); }
   catch (_) { return ($('app').innerHTML = '<p class="err">No se pudo cargar. Revisá tu internet.</p>'); }
+  if (p.tecnico && !POR_NOMBRE[p.tecnico]) try { const s = await getDoc(doc(db, 'presupuestos_pub', '_contactos')), t = ((s.exists() && s.data().contactos) || []).find(x => x.nombre === p.tecnico); if (t && t.tel) POR_NOMBRE[t.nombre] = { nombre: t.nombre, tel: t.tel, vcf: '' }; } catch (_) {}
   ver('');
   if (!p.vistoTs) updateDoc(ref, { vistoTs: Date.now() }).catch(() => {});
 })();
