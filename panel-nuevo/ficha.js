@@ -4,7 +4,8 @@ const { initializeApp } = await import(SDK + 'firebase-app.js');
 const { getFirestore, doc, getDoc, getDocs, collection } = await import(SDK + 'firebase-firestore.js');
 const app = initializeApp(firebaseConfig); await protegerApp(app); const db = getFirestore(app);
 const $ = id => document.getElementById(id);
-const hoy = () => new Date().toISOString().slice(0, 10);
+// Fecha de Argentina (no UTC): si no, la garantía vencía a las 21 h del último día.
+const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const guardadas = () => { try { return JSON.parse(localStorage.getItem('claves') || '[]'); } catch (_) { return []; } };
 const guardar = l => { try { localStorage.setItem('claves', JSON.stringify(l)); } catch (_) {} };
 const tecPorNombre = n => POR_NOMBRE[n] || POR_NOMBRE.Mauricio;
@@ -53,8 +54,9 @@ async function abrir(clave, recordar) {
 function fnc(t) { return String(t || '').replace(/\bandando\b/gi, m => m[0] === 'A' ? 'Funcionando' : 'funcionando'); }
 function vFicha() {
   const { e, svcs, clave } = actual, eq = eqDe(e), ult = svcs[0];
-  const vigente = s => addDias(s.fecha, +s.garantiaDias || 0) >= hoy();
-  const any = svcs.some(vigente);
+  const conGar = s => +s.garantiaDias > 0;
+  const venceEl = s => addDias(s.fecha, +s.garantiaDias || 0);
+  const vigente = s => conGar(s) && venceEl(s) >= hoy();
   const tec = e.tipo === 'heladera' ? POR_NOMBRE.Bruno : tecPorNombre(ult ? ult.tecnico : e.tecnicoAlta);
   const lst = todos ? svcs : svcs.slice(0, 5);
   const largo = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -67,17 +69,22 @@ function vFicha() {
       (s.detalle ? '<p class="det">' + esc(fnc(s.detalle)) + '</p>' : '') +
       (s.motivo ? '<p class="mot"><b>Motivo:</b> ' + esc(fnc(s.motivo)) + '</p>' : '') +
       (s.fotos && s.fotos.length ? '<div class="fotos">' + s.fotos.map(u => '<img src="' + u + '" alt="Foto del service" data-foto="1">').join('') + '</div>' : '') +
-      '<div class="sv-m">Realizado por ' + esc(s.tecnico) + ' · ' + (ok ? 'garantía vigente, vence el ' : 'garantía vencida, venció el ') + fechaCorta(v) + '</div>' +
+      '<div class="sv-m">Realizado por ' + esc(s.tecnico) + ' · ' + (!conGar(s) ? 'sin garantía' : (ok ? 'garantía vigente, vence el ' : 'garantía vencida, venció el ') + fechaCorta(v)) + '</div>' +
       '<div class="sv-a"><button class="b2" data-comp="' + s.id + '">Ver comprobante</button></div>' +
-      '<details><summary>Condiciones de la garantía</summary><p>' + esc(GARANTIA_TEXTO.replace('{dias}', s.garantiaDias)) + '</p></details></div>';
+      (conGar(s) ? '<details><summary>Condiciones de la garantía</summary><p>' + esc(GARANTIA_TEXTO.replace('{dias}', s.garantiaDias)) + '</p></details>' : '') + '</div>';
   };
   const cal = e.mantenimiento && e.mantenimiento.fecha;
   const otros = guardadas().filter(k => k !== clave);
-  const mejor = svcs.reduce((m, x) => { const v = addDias(x.fecha, +x.garantiaDias || 0); return !m || v > m.v ? { v, tot: +x.garantiaDias || 0 } : m; }, null);
-  const resta = mejor ? dias(mejor.v) : 0, pct = mejor && mejor.tot ? Math.max(0, Math.min(100, Math.round(resta * 100 / mejor.tot))) : 0;
-  const garHTML = !svcs.length ? '' : any
-    ? '<div class="gar2"><div><b>Garantía vigente</b> · vence el ' + largo(mejor.v) + '</div><small>' + (resta === 0 ? 'Vence hoy' : resta === 1 ? 'Te queda 1 día' : 'Te quedan ' + resta + ' días') + '</small><div class="bg"><i style="width:' + Math.max(pct, 12) + '%">' + resta + '</i></div><div class="bgn"><span>0</span><span>' + mejor.tot + '</span></div></div>'
-    : '<div class="gar2"><div><b>Garantía vencida</b> · venció el ' + largo(mejor.v) + '</div><small>Si el equipo tiene un problema, escribinos y lo revisamos.</small></div>';
+  // La garantía es de cada trabajo: un cartel por service vigente, diciendo qué cubre.
+  const queCubre = s => s.items && s.items.length ? s.items.map(fnc).join(', ') : 'service del ' + fechaCorta(s.fecha);
+  const vigentes = svcs.filter(vigente).sort((a, b) => venceEl(b).localeCompare(venceEl(a)));
+  const ultVenc = svcs.filter(conGar).map(venceEl).sort().pop();
+  const garVig = s => {
+    const v = venceEl(s), tot = +s.garantiaDias, resta = dias(v), pct = Math.max(0, Math.min(100, Math.round(resta * 100 / tot)));
+    return '<div class="gar2"><div><b>Garantía vigente: ' + esc(queCubre(s)) + '</b> · vence el ' + largo(v) + '</div><small>' + (resta === 0 ? 'Vence hoy' : resta === 1 ? 'Te queda 1 día' : 'Te quedan ' + resta + ' días') + '</small><div class="bg"><i style="width:' + Math.max(pct, 12) + '%">' + resta + '</i></div><div class="bgn"><span>0</span><span>' + tot + '</span></div></div>';
+  };
+  const garHTML = vigentes.length ? vigentes.map(garVig).join('')
+    : ultVenc ? '<div class="gar2"><div><b>Garantía vencida</b> · venció el ' + largo(ultVenc) + '</div><small>Si el equipo tiene un problema, escribinos y lo revisamos.</small></div>' : '';
   const nomEq = (eq.nombre + ' ' + (e.marca || '') + ' ' + (e.modelo || '')).trim();
   document.body.classList.add('enficha');
   $('app').innerHTML =
@@ -120,8 +127,8 @@ document.addEventListener('click', ev => {
   d = document.createElement('div'); d.id = 'comp';
   const fila = (k, x) => x ? '<tr><th>' + k + '</th><td>' + esc(x) + '</td></tr>' : '';
   d.innerHTML = '<div class="ch"><img src="' + NEGOCIO.logo + '" alt="" onerror="this.remove()"><div><h1>' + NEGOCIO.nombre + '</h1><p>' + esc(NEGOCIO.direccion) + '<br>WhatsApp: Mauricio ' + '11 6571-1314' + ' · Bruno ' + '11 6748-9192' + '<br>' + NEGOCIO.web + ' · ' + NEGOCIO.instagram + '</p></div></div>' +
-    '<h2>Comprobante de service</h2><table>' + fila('Fecha', fechaCorta(s.fecha)) + fila('Cliente', e.clienteNombre) + fila('Equipo', (eq.nombre + ' ' + (e.marca || '') + ' ' + (e.modelo || '')).trim()) + fila('Clave del equipo', fmtClave(actual.clave)) + fila('Técnico', s.tecnico) + fila('Trabajo realizado', fnc((s.items && s.items.length ? s.items.join(', ') + '. ' : '') + (s.detalle || ''))) + fila('Motivo / falla', fnc(s.motivo)) + fila('Garantía', s.garantiaDias + ' días, vence el ' + fechaCorta(v)) + '</table>' +
-    '<div class="qrb">' + qrSvg(FICHA_URL + '#' + normClave(actual.clave)) + '<p>Escaneá este código para ver el historial y la garantía de tu equipo online.</p></div>' + '<h3>Condiciones de la garantía</h3><p class="cg">' + esc(GARANTIA_TEXTO.replace('{dias}', s.garantiaDias)) + '</p><p class="pie">Este comprobante acredita el servicio realizado y no es una factura. Ficha online: ' + NEGOCIO.web + '/ficha.html (clave ' + fmtClave(actual.clave) + ').</p>';
+    '<h2>Comprobante de service</h2><table>' + fila('Fecha', fechaCorta(s.fecha)) + fila('Cliente', e.clienteNombre) + fila('Equipo', (eq.nombre + ' ' + (e.marca || '') + ' ' + (e.modelo || '')).trim()) + fila('Clave del equipo', fmtClave(actual.clave)) + fila('Técnico', s.tecnico) + fila('Trabajo realizado', fnc((s.items && s.items.length ? s.items.join(', ') + '. ' : '') + (s.detalle || ''))) + fila('Motivo / falla', fnc(s.motivo)) + fila('Garantía', +s.garantiaDias > 0 ? s.garantiaDias + ' días, vence el ' + fechaCorta(v) : 'Sin garantía') + '</table>' +
+    '<div class="qrb">' + qrSvg(FICHA_URL + '#' + normClave(actual.clave)) + '<p>Escaneá este código para ver el historial y la garantía de tu equipo online.</p></div>' + (+s.garantiaDias > 0 ? '<h3>Condiciones de la garantía</h3><p class="cg">' + esc(GARANTIA_TEXTO.replace('{dias}', s.garantiaDias)) + '</p>' : '') + '<p class="pie">Este comprobante acredita el servicio realizado y no es una factura. Ficha online: ' + NEGOCIO.web + '/ficha.html (clave ' + fmtClave(actual.clave) + ').</p>';
   d.insertAdjacentHTML('afterbegin', '<div class="barra"><button id="cimp">Imprimir o guardar PDF</button><button class="sec" id="ccer">Cerrar</button></div>');
   document.body.appendChild(d); document.body.classList.add('vcomp'); window.scrollTo(0, 0); history.pushState({ comp: 1 }, '');
   document.getElementById('ccer').onclick = () => { if (history.state && history.state.comp) history.back(); else cerrarComp(); };
