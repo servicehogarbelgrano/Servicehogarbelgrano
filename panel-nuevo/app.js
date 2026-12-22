@@ -356,7 +356,8 @@ function vInfo() {
 const waApp = () => { try { return localStorage.getItem('waApp') || 'auto'; } catch (_) { return 'auto'; } };
 function waUrlApp(tel, texto, app) {
   const t = encodeURIComponent(texto || ''), ua = navigator.userAgent || '';
-  if (app !== 'normal' && app !== 'business') return waLink(tel, texto);
+  // iPhone en automático: entrada directa a la app. Con wa.me quedaba abierta una hoja en blanco del navegador al volver.
+  if (app !== 'normal' && app !== 'business') return /iPhone|iPad|iPod/i.test(ua) ? 'whatsapp://send?phone=' + tel + '&text=' + t : waLink(tel, texto);
   if (/Android/i.test(ua)) return 'intent://send?phone=' + tel + '&text=' + t + '#Intent;scheme=whatsapp;package=' + (app === 'business' ? 'com.whatsapp.w4b' : 'com.whatsapp') + ';end';
   if (/iPhone|iPad|iPod/i.test(ua)) return (app === 'business' ? 'whatsapp-business' : 'whatsapp') + '://send?phone=' + tel + '&text=' + t;
   return waLink(tel, texto);
@@ -376,6 +377,7 @@ let pickEq = '';
 
 const ACC = {
   filtro: el => { S.filtro = el.dataset.v; pintar(); },
+  waChat: el => abrirWA(el.dataset.tel, ''),
   waApp: el => { try { localStorage.setItem('waApp', el.dataset.v); } catch (_) {} pintar(); },
   enviarAviso: el => { const a = S.avisos.find(x => x.id === el.dataset.id); if (!a) return; abrirWA(a.telefono, textoAviso(a)); marcarAviso(a.id, 'enviado'); },
   volverPend: el => setDoc(doc(db, 'avisos', el.dataset.id), { estado: 'pendiente' }, { merge: true }),
@@ -1120,7 +1122,7 @@ function vPendientes() {
     (p.porContestar ? '<div class="aviso">Te falta contestar: ' + esc(p.porContestar) + '</div>' : '') +
     (p.confirmarDir ? '<div class="aviso">Hay más de una dirección' + (p.dirPrev ? ': ahora ' + esc(p.dir) + ', antes ' + esc(p.dirPrev) : (p.otrasDir && p.otrasDir.length ? ': ' + p.otrasDir.map(esc).join(' · ') : '')) + '. Confirmá cuál es.<br><button class="chico sec" data-acc="pendDirOk" data-id="' + p.id + '">Está bien</button></div>' : '') +
     (p.cerrado ? '<div class="aviso">Parece que ya está hecho. Si es así, borralo con el botón de abajo.</div>' : '') +
-    '<div class="atajos">' + (p.tel ? '<a class="btnl" href="https://wa.me/' + esc(p.tel) + '" target="_blank" rel="noopener">Abrir chat</a>' : '') + (p.dir ? '<a class="btnl" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.dir + ', Buenos Aires') + '" target="_blank" rel="noopener">Mapa</a>' : '') + '<button class="chico sec" data-acc="pendEditar" data-id="' + p.id + '">Editar</button><button class="chico sec" data-acc="pendBorrar" data-id="' + p.id + '">Hecho, borrar</button></div></div>';
+    '<div class="atajos">' + (p.tel ? '<button type="button" class="chico sec" data-acc="waChat" data-tel="' + esc(p.tel) + '">Abrir chat</button>' : '') + (p.dir ? '<a class="btnl" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.dir + ', Buenos Aires') + '" target="_blank" rel="noopener">Mapa</a>' : '') + '<button class="chico sec" data-acc="pendEditar" data-id="' + p.id + '">Editar</button><button class="chico sec" data-acc="pendBorrar" data-id="' + p.id + '">Hecho, borrar</button></div></div>';
   return '<div class="top"><h1>Pendientes</h1>' + filtroHTML() + '</div>' +
     '<div class="card"><b>Agregar o actualizar un cliente</b><small>En WhatsApp: abrí el chat, tocá el nombre, Exportar chat, Sin archivos y Copiar. Pegalo acá (si copia el archivo, también lo toma).</small>' +
     '<textarea id="pegChat" rows="5" placeholder="Pegá acá el chat">' + esc(S.pegChat || '') + '</textarea>' +
