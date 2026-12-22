@@ -1,12 +1,14 @@
 import qrcode from './qrcode.mjs';
 import { protegerApp, RECAPTCHA_KEY, firebaseConfig, SDK, TECNICOS, POR_NOMBRE, ALFABETO, LETRAS, EQUIPOS, EQ, eqDe, ITEMS, DEFAULT_CFG, GARANTIA_TEXTO, NEGOCIO, FRASES, demostrativo, FICHA_URL, esc, normClave, fmtClave, hoyISO, addDias, addMeses, fechaCorta, primerNombre, limpiarTel, verTel, waLink, lista, relleno } from './config.js?v=202612162145';
 
-const { initializeApp } = await import(SDK + 'firebase-app.js');
-const { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } = await import(SDK + 'firebase-auth.js');
-const { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDocs, onSnapshot, query, where, writeBatch, setDoc, deleteDoc, arrayUnion } = await import(SDK + 'firebase-firestore.js');
+// Los módulos de Firebase se bajan a la vez (antes, uno por uno)
+const [{ initializeApp }, { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut }, { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDocs, onSnapshot, query, where, writeBatch, setDoc, deleteDoc, arrayUnion }] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
 
-const app = initializeApp(firebaseConfig); await protegerApp(app);
-const auth = getAuth(app);
+const app = initializeApp(firebaseConfig);
+const controlListo = protegerApp(app); // App Check arranca ya, pero sin frenar la pantalla
+// Si ya entraste en este celular, no prepara la ventana de Google (era lo que más demoraba). Si no, todo como siempre.
+let conSesion = false; try { conSesion = localStorage.getItem('shSesion') === '1'; } catch (_) {}
+const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence], ...(conSesion ? {} : { popupRedirectResolver: browserPopupRedirectResolver }) });
 const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 
 const $ = id => document.getElementById(id);
@@ -29,23 +31,36 @@ try { const a = JSON.parse(localStorage.getItem('ap') || 'null'); if (a) { S.cfg
 // ---------- ingreso ----------
 $('entrar').onclick = async () => {
   const prov = new GoogleAuthProvider(); prov.setCustomParameters({ prompt: 'select_account' });
-  try { await signInWithPopup(auth, prov); }
-  catch (e) { if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') await signInWithRedirect(auth, prov); else if (e.code !== 'auth/popup-closed-by-user') $('lerr').textContent = 'No se pudo entrar: ' + (e.code || e.message); }
+  try { await signInWithPopup(auth, prov, browserPopupRedirectResolver); }
+  catch (e) { if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') await signInWithRedirect(auth, prov, browserPopupRedirectResolver); else if (e.code !== 'auth/popup-closed-by-user') $('lerr').textContent = 'No se pudo entrar: ' + (e.code || e.message); }
 };
 onAuthStateChanged(auth, u => {
   unsubs.forEach(f => f()); unsubs = [];
   S.user = u;
-  if (!u) { $('login').hidden = false; $('app').hidden = true; $('nav').hidden = true; return; }
+  if (!u) {
+    // la sesión se cerró o venció: recarga una vez para preparar el ingreso con Google
+    if (conSesion) { conSesion = false; try { localStorage.removeItem('shSesion'); if (localStorage.getItem('shSesion') === null) { location.reload(); return; } } catch (_) {} }
+    document.documentElement.classList.remove('sesion');
+    $('login').hidden = false; $('app').hidden = true; $('nav').hidden = true;
+    return;
+  }
   const mail = (u.email || '').toLowerCase();
   S.tec = TECNICOS[mail] || null;
   if (!S.tec) { $('lerr').textContent = 'Este mail (' + mail + ') no está habilitado.'; signOut(auth); return; }
+  try { localStorage.setItem('shSesion', '1'); conSesion = true; } catch (_) {}
   $('login').hidden = true; $('app').hidden = false; $('nav').hidden = false;
   S.filtro = 'mine'; iniciar();
 });
 
 function escuchar(ref, fn) {
-  unsubs.push(onSnapshot(ref, snap => { fn(snap); pintar(); }, err => { S.msg = 'Sin permiso o sin conexión: ' + err.code; pintar(); }));
+  unsubs.push(onSnapshot(ref, snap => { fn(snap); pintar(); }, err => {
+    // si el control de seguridad todavía no estaba listo, reintenta una vez cuando termina
+    if (err.code === 'permission-denied' && !reintento) { reintento = true; const u = S.user; controlListo.then(() => { if (S.user && S.user === u) { unsubs.forEach(f => f()); unsubs = []; iniciar(); } }); return; }
+    if (err.code === 'permission-denied' && !controlOk) return;
+    S.msg = 'Sin permiso o sin conexión: ' + err.code; pintar();
+  }));
 }
+let reintento = false, controlOk = false; controlListo.then(() => { controlOk = true; });
 function iniciar() {
   escuchar(collection(db, 'clientes'), s => S.clientes = s.docs.map(d => ({ id: d.id, ...d.data() })));
   escuchar(collection(db, 'equipos'), s => S.equipos = s.docs.map(d => ({ id: d.id, ...d.data() })));

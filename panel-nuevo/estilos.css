@@ -158,3 +158,7 @@ label.fbt{display:inline-block;border:1.5px solid var(--color);color:var(--color
 .ptab{width:100%;font-size:.86rem;margin-top:6px;border-collapse:collapse}.ptab td{padding:3px 0;vertical-align:top}.ptab .pk{color:var(--gris);width:84px}
 .pbad{font-size:.75rem;padding:4px 9px;border-radius:8px;background:var(--linea);color:var(--gris);white-space:nowrap}.pbad.f{background:#dbeafe;color:#1e3a8a}
 .btnl{display:inline-block;margin:4px 6px 4px 0;padding:8px 12px;border:1.5px solid var(--linea);border-radius:10px;color:var(--color);text-decoration:none;font-size:.85rem}
+
+/* arranque rápido: con sesión previa se ve la estructura de una */
+html.sesion #login{display:none}html.sesion main#app[hidden]{display:block!important}
+.esq{display:flex;flex-direction:column;gap:10px;margin-top:14px}.esq i{display:block;height:72px;border-radius:12px;background:var(--linea);opacity:.55}
