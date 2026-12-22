@@ -39,7 +39,7 @@ const FIJOS = new Set(Object.keys(TECNICOS));
 const tecCompleto = d => !!(d && d.nombre && d.letra && d.tel);
 function ponerTecnicos(l) {
   Object.keys(TECNICOS).forEach(m => { if (!FIJOS.has(m)) { delete POR_NOMBRE[TECNICOS[m].nombre]; delete TECNICOS[m]; } });
-  l.forEach(d => { if (!FIJOS.has(d.mail) && tecCompleto(d) && !POR_NOMBRE[d.nombre]) POR_NOMBRE[d.nombre] = TECNICOS[d.mail] = { nombre: d.nombre, letra: d.letra, tel: d.tel, vcf: '' }; });
+  l.forEach(d => { if (!FIJOS.has(d.mail) && tecCompleto(d) && !POR_NOMBRE[d.nombre]) POR_NOMBRE[d.nombre] = TECNICOS[d.mail] = { nombre: d.nombre, letra: d.letra, tel: d.tel, vcf: '', fijo: d.rol === 'fijo' }; });
 }
 const avisoLogin = t => { $('lerr').textContent = t; try { sessionStorage.setItem('shAviso', t); } catch (_) {} };
 try { const t = sessionStorage.getItem('shAviso'); if (t) { $('lerr').textContent = t; sessionStorage.removeItem('shAviso'); } } catch (_) {}
@@ -81,6 +81,7 @@ onAuthStateChanged(auth, async u => {
     if (!S.tec) return rechazar('Este mail (' + mail + ') no está habilitado.');
   }
   $('lerr').textContent = '';
+  S.sec = !FIJOS.has(mail) && !S.tec.fijo; // secundario: la base solo le entrega lo suyo
   try { localStorage.setItem('shSesion', '1'); conSesion = true; } catch (_) {}
   $('login').hidden = true; $('app').hidden = false; $('nav').hidden = false;
   S.filtro = 'mine'; iniciar();
@@ -96,29 +97,36 @@ function escuchar(ref, fn) {
 }
 let reintento = false, controlOk = false; controlListo.then(() => { controlOk = true; });
 function iniciar() {
-  const yo = S.user, miMail = (yo.email || '').toLowerCase(), afuera = () => rechazar('Este mail (' + miMail + ') no está habilitado.', true);
-  unsubs.push(onSnapshot(collection(db, 'tecnicos'), s => {
-    S.tecs = s.docs.map(d => ({ ...d.data(), mail: d.id })); ponerTecnicos(S.tecs);
-    if (!FIJOS.has(miMail) && !TECNICOS[miMail] && !s.metadata.fromCache) return afuera();
-    pintar();
-  }, async err => {
+  const yo = S.user, miMail = (yo.email || '').toLowerCase(), sec = S.sec, nom = S.tec.nombre, afuera = () => rechazar('Este mail (' + miMail + ') no está habilitado.', true);
+  const filas = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
+  // el secundario pide solo lo que lleva su nombre (las reglas de la base rechazan cualquier otro pedido)
+  const suyos = (c, ...w) => query(collection(db, c), ...w, ...(sec ? [where('tecnico', '==', nom)] : []));
+  const donde = c => sec ? query(collection(db, c), where('tecnicos', 'array-contains', nom)) : collection(db, c);
+  const errTec = async err => {
     // le sacaron el acceso con el panel abierto: confirma con la base y lo saca
     if (FIJOS.has(miMail) || err.code !== 'permission-denied') return;
     const d = await buscarTecnico(yo, miMail).catch(() => 1); if (!d && S.user === yo) afuera();
-  }));
-  escuchar(collection(db, 'clientes'), s => S.clientes = s.docs.map(d => ({ id: d.id, ...d.data() })));
-  escuchar(collection(db, 'equipos'), s => S.equipos = s.docs.map(d => ({ id: d.id, ...d.data() })));
-  escuchar(query(collection(db, 'avisos'), where('estado', '==', 'pendiente')), s => S.avisos = s.docs.map(d => ({ id: d.id, ...d.data() })));
-  escuchar(query(collection(db, 'avisos'), where('estado', 'in', ['enviado', 'descartado'])), s => S.hechos = s.docs.map(d => ({ id: d.id, ...d.data() })));
-  unsubs.push(onSnapshot(query(collection(db, 'cobros'), where('fecha', '>=', hoyISO().slice(0, 7) + '-01')), s => { S.cobros = s.docs.map(d => ({ id: d.id, ...d.data() })); pintar(); }, () => {}));
-  escuchar(query(collection(db, 'config'), where('tipo', '==', 'presupuesto')), s => S.presup = s.docs.map(d => ({ id: d.id.replace(/^pres_/, ''), ...d.data() })));
-  escuchar(query(collection(db, 'config'), where('tipo', '==', 'pendiente')), s => S.pend = s.docs.map(d => ({ id: d.id.replace(/^pend_/, ''), ...d.data() })));
-  escuchar(collection(db, 'presupuestos_pub'), s => { S.pub = {}; s.docs.forEach(d => S.pub[d.id] = d.data()); });
+  };
+  if (!FIJOS.has(miMail)) unsubs.push(onSnapshot(doc(db, 'tecnicos', miMail), async s => {
+    if (s.metadata.fromCache) return;
+    if (!s.exists()) return afuera();
+    // le cambiaron el rol: empieza de nuevo con lo que ahora le corresponde
+    if ((s.data().rol !== 'fijo') !== sec) { unsubs.forEach(f => f()); unsubs = []; if (!sec) { try { await terminate(db); await clearIndexedDbPersistence(db); } catch (_) {} } location.reload(); }
+  }, errTec));
+  if (!sec) unsubs.push(onSnapshot(collection(db, 'tecnicos'), s => { S.tecs = s.docs.map(d => ({ ...d.data(), mail: d.id })); ponerTecnicos(S.tecs); pintar(); }, errTec));
+  const mes = hoyISO().slice(0, 7) + '-01', delMes = sec ? [] : [where('fecha', '>=', mes)];
+  escuchar(donde('clientes'), s => S.clientes = filas(s));
+  escuchar(donde('equipos'), s => S.equipos = filas(s));
+  escuchar(suyos('avisos', where('estado', '==', 'pendiente')), s => S.avisos = filas(s));
+  escuchar(suyos('avisos', where('estado', 'in', ['enviado', 'descartado'])), s => S.hechos = filas(s));
+  unsubs.push(onSnapshot(suyos('cobros', ...delMes), s => { S.cobros = filas(s).filter(x => x.fecha >= mes); pintar(); }, () => {}));
+  escuchar(suyos('config', where('tipo', '==', 'presupuesto')), s => S.presup = s.docs.map(d => ({ id: d.id.replace(/^pres_/, ''), ...d.data() })));
+  escuchar(suyos('config', where('tipo', '==', 'pendiente')), s => S.pend = s.docs.map(d => ({ id: d.id.replace(/^pend_/, ''), ...d.data() })));
+  escuchar(suyos('presupuestos_pub'), s => { S.pub = {}; s.docs.forEach(d => S.pub[d.id] = d.data()); });
   unsubs.push(onSnapshot(doc(db, 'config', 'presCat'), s => { S.presCat = s.exists() ? { mo: [], mat: [], ...s.data() } : { mo: [], mat: [] }; }, () => {}));
-  const mes = hoyISO().slice(0, 7) + '-01';
-  escuchar(query(collection(db, 'movimientos'), where('fecha', '>=', mes)), s => S.movs = s.docs.map(d => ({ id: d.id, ...d.data() })));
+  escuchar(suyos('movimientos', ...delMes), s => S.movs = filas(s).filter(x => x.fecha >= mes));
   escuchar(doc(db, 'config', 't_' + S.tec.nombre), s => { S.cfg = fusion(DEFAULT_CFG, s.exists() ? s.data() : {}); aplicarApariencia(); });
-  escuchar(doc(db, 'config', 'respaldo_completo'), s => { S.ultResp = s.exists() ? (s.data().fecha || '') : ''; S.ultTs = s.exists() ? (s.data().ts || 0) : 0; S.respOculto = s.exists() ? (s.data().ocultoHasta || '') : ''; S.ultRespOk = true; });
+  if (!sec) escuchar(doc(db, 'config', 'respaldo_completo'), s => { S.ultResp = s.exists() ? (s.data().fecha || '') : ''; S.ultTs = s.exists() ? (s.data().ts || 0) : 0; S.respOculto = s.exists() ? (s.data().ocultoHasta || '') : ''; S.ultRespOk = true; });
   escuchar(doc(db, 'config', 'items'), s => { const d = s.exists() ? { ...s.data() } : {}; S.frases = d._frases || {}; delete d._frases; ponerExtras(d._equipos); delete d._equipos; S.items = { ...ITEMS, ...d }; });
 }
 // Electrodomésticos agregados desde Configuración. En la base se guardan como tipo "otro" + nombre, así la ficha del cliente los muestra sin cambios.
@@ -263,18 +271,20 @@ function vCliente() {
   const c = S.clientes.find(x => x.id === S.p.id); if (!c) return '<p class="vacio">Cliente no encontrado.</p>';
   const eqs = equiposDe(c.id);
   return '<div class="top"><h1>' + esc(c.nombre) + '</h1></div><div class="card"><label>Nombre</label><input id="c_nombre" value="' + esc(c.nombre) + '"><label>Teléfono</label><input id="c_tel" type="tel" value="' + esc(verTel(c.telefono)) + '"><label>Dirección</label><div style="display:flex;gap:8px;align-items:center"><input id="c_dir" style="flex:1" value="' + esc(c.direccion) + '">' + mapaBtn(c.direccion) + '</div><p class="err" id="err"></p><button class="prim" data-acc="guardarCliente" data-id="' + c.id + '">Guardar datos</button></div>' +
-    '<div class="card"><h2>Equipos</h2>' + (eqs.length ? eqs.map(e => '<div class="fila clic" data-acc="abrirEquipo" data-id="' + e.id + '"><div><b>' + esc(eqDe(e).nombre) + ' ' + esc(e.marca) + '</b>' + (e.baja ? ' <span class="chip">Dado de baja</span>' : '') + '<br><small>Clave ' + fmtClave(e.id) + (e.ultimaFecha ? ' · último service ' + fechaCorta(e.ultimaFecha) + ' (' + esc(e.ultimoTecnico) + ')' : '') + '</small></div><span>›</span></div>').join('') : '<p class="vacio">Sin equipos.</p>') + '<button class="sec" data-acc="irAgregarEquipo" data-id="' + c.id + '">+ Agregar otro equipo</button></div>' + (eqs.length ? '<div class="card"><h2>Comprobante</h2><p><small>Para juntar varios services (de distintos equipos) en un solo comprobante.</small></p><button class="sec" data-acc="cjAbrir" data-id="' + c.id + '">Comprobante de varios services</button></div>' : '') + '<button class="sec chico" data-acc="borrarCliente" data-id="' + c.id + '">Borrar cliente</button>';
+    '<div class="card"><h2>Equipos</h2>' + (eqs.length ? eqs.map(e => '<div class="fila clic" data-acc="abrirEquipo" data-id="' + e.id + '"><div><b>' + esc(eqDe(e).nombre) + ' ' + esc(e.marca) + '</b>' + (e.baja ? ' <span class="chip">Dado de baja</span>' : '') + '<br><small>Clave ' + fmtClave(e.id) + (e.ultimaFecha ? ' · último service ' + fechaCorta(e.ultimaFecha) + ' (' + esc(e.ultimoTecnico) + ')' : '') + '</small></div><span>›</span></div>').join('') : '<p class="vacio">Sin equipos.</p>') + '<button class="sec" data-acc="irAgregarEquipo" data-id="' + c.id + '">+ Agregar otro equipo</button></div>' + (eqs.length ? '<div class="card"><h2>Comprobante</h2><p><small>Para juntar varios services (de distintos equipos) en un solo comprobante.</small></p><button class="sec" data-acc="cjAbrir" data-id="' + c.id + '">Comprobante de varios services</button></div>' : '') + (S.sec ? '' : '<button class="sec chico" data-acc="borrarCliente" data-id="' + c.id + '">Borrar cliente</button>');
 }
 
+const cobrosDe = clave => query(collection(db, 'cobros'), where('clave', '==', clave), ...(S.sec ? [where('tecnico', '==', S.tec.nombre)] : []));
 async function cargarSvcs(clave) {
   S.svcs = [];
   try { const s = await getDocs(collection(db, 'equipos', clave, 'services')); S.svcs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.fecha.localeCompare(a.fecha)); } catch (e) { S.msg = 'No se pudo leer el historial: ' + e.code; }
   S.cobrosEq = {};
-  try { const c = await getDocs(query(collection(db, 'cobros'), where('clave', '==', clave))); c.docs.forEach(d => S.cobrosEq[d.id] = d.data()); } catch (_) {}
+  try { const c = await getDocs(cobrosDe(clave)); c.docs.forEach(d => S.cobrosEq[d.id] = d.data()); } catch (_) {}
   pintar();
 }
 function mapaUrl(d) { d = String(d || '').trim(); if (!/caba|capital|buenos aires|provincia|bs\.? ?as/i.test(d)) d += ', CABA, Argentina'; return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(d); }
 function mapaBtn(d, chico) { if (!String(d || '').trim()) return ''; return '<a href="' + esc(mapaUrl(d)) + '" target="_blank" rel="noopener" title="Abrir en Google Maps" aria-label="Abrir en Google Maps" style="text-decoration:none;font-size:' + (chico ? '18px' : '26px') + ';line-height:1">📍</a>'; }
+const ajeno = s => S.sec && s.tecnico !== S.tec.nombre; // service de otro técnico en un equipo compartido: solo mirar
 function vEquipo() {
   const e = S.equipos.find(x => x.id === S.p.id); if (!e) return '<p class="vacio">Equipo no encontrado.</p>';
   const c = clienteDe(e), eq = eqDe(e);
@@ -286,8 +296,8 @@ function vEquipo() {
     '<button class="prim grande" data-acc="nuevoService" data-id="' + e.id + '">+ Nuevo service</button>' +
     '<div class="card"><button class="sec" data-acc="enviarFicha" data-id="' + e.id + '">Enviar clave / ficha por WhatsApp</button></div>' +
     '<div class="card"><h2>Mantenimiento</h2><div class="botones">' + ['ninguno', 'seguimiento', 'mantenimiento'].map(t => '<button data-acc="setMant" data-id="' + e.id + '" data-v="' + t + '" class="' + (m.tipo === t ? 'sel' : '') + '">' + t[0].toUpperCase() + t.slice(1) + '</button>').join('') + '</div>' + (m.fecha ? '<small>Próximo aviso: ' + fechaCorta(m.fecha) + '</small>' : '') + '</div>' +
-    '<div class="card"><h2>Historial</h2>' + (S.svcs.length ? S.svcs.map(s => '<div class="svc"><button class="sec chico" style="float:right;margin:0 0 4px 8px" data-acc="editarService" data-id="' + s.id + '">✎ Editar</button><b>' + fechaCorta(s.fecha) + '</b> · ' + esc(s.tecnico) + (s.editadoEn ? ' <small>(editado)</small>' : '') + '<br>' + (s.items && s.items.length ? '<small>Ítems: ' + esc(fnc(s.items.join(', '))) + '</small><br>' : '') + esc(fnc(s.detalle) || '') + (s.motivo ? '<br><small>Motivo: ' + esc(s.motivo) + '</small>' : '') + fotosHTML(s.fotos) + (S.cobrosEq[s.id] ? '<br><small class="priv">Cobrado $' + S.cobrosEq[s.id].monto + (S.cobrosEq[s.id].nota ? ' · ' + esc(S.cobrosEq[s.id].nota) : '') + ' (solo técnicos)</small>' : '<br><button class="sec chico" data-acc="anotarCobro" data-id="' + s.id + '" data-clave="' + e.id + '">Anotar cobro</button>') + '<br><button class="sec chico gris" data-acc="comprobante" data-id="' + s.id + '" data-precio="0">Comprobante</button> <button class="sec chico gris" data-acc="comprobante" data-id="' + s.id + '" data-precio="1">Comprobante con precio</button><br><small>Garantía ' + s.garantiaDias + ' días (vence ' + fechaCorta(addDias(s.fecha, +s.garantiaDias || 0)) + ')</small></div>').join('') : '<p class="vacio">Todavía no hay services.</p>') + (equiposDe(e.clienteId).length > 1 ? '<button class="sec chico" data-acc="cjAbrir" data-id="' + e.clienteId + '">Comprobante junto con otros equipos de este cliente</button>' : '') + '</div>' +
-    (!e.baja ? '<button class="sec chico" data-acc="baja" data-id="' + e.id + '">Dar de baja el equipo</button> ' : '') + '<button class="sec chico" data-acc="borrarEquipo" data-id="' + e.id + '">Borrar equipo</button>';
+    '<div class="card"><h2>Historial</h2>' + (S.svcs.length ? S.svcs.map(s => '<div class="svc">' + (ajeno(s) ? '' : '<button class="sec chico" style="float:right;margin:0 0 4px 8px" data-acc="editarService" data-id="' + s.id + '">✎ Editar</button>') + '<b>' + fechaCorta(s.fecha) + '</b> · ' + esc(s.tecnico) + (s.editadoEn ? ' <small>(editado)</small>' : '') + '<br>' + (s.items && s.items.length ? '<small>Ítems: ' + esc(fnc(s.items.join(', '))) + '</small><br>' : '') + esc(fnc(s.detalle) || '') + (s.motivo ? '<br><small>Motivo: ' + esc(s.motivo) + '</small>' : '') + fotosHTML(s.fotos) + (S.cobrosEq[s.id] ? '<br><small class="priv">Cobrado $' + S.cobrosEq[s.id].monto + (S.cobrosEq[s.id].nota ? ' · ' + esc(S.cobrosEq[s.id].nota) : '') + ' (solo técnicos)</small>' : ajeno(s) ? '' : '<br><button class="sec chico" data-acc="anotarCobro" data-id="' + s.id + '" data-clave="' + e.id + '">Anotar cobro</button>') + '<br><button class="sec chico gris" data-acc="comprobante" data-id="' + s.id + '" data-precio="0">Comprobante</button> <button class="sec chico gris" data-acc="comprobante" data-id="' + s.id + '" data-precio="1">Comprobante con precio</button><br><small>Garantía ' + s.garantiaDias + ' días (vence ' + fechaCorta(addDias(s.fecha, +s.garantiaDias || 0)) + ')</small></div>').join('') : '<p class="vacio">Todavía no hay services.</p>') + (equiposDe(e.clienteId).length > 1 ? '<button class="sec chico" data-acc="cjAbrir" data-id="' + e.clienteId + '">Comprobante junto con otros equipos de este cliente</button>' : '') + '</div>' +
+    (!e.baja ? '<button class="sec chico" data-acc="baja" data-id="' + e.id + '">Dar de baja el equipo</button> ' : '') + (S.sec ? '' : '<button class="sec chico" data-acc="borrarEquipo" data-id="' + e.id + '">Borrar equipo</button>');
 }
 
 const fotosHTML = l => l && l.length ? '<div class="fotos">' + l.map(u => '<img src="' + u + '" alt="Foto del service" data-foto="1">').join('') + '</div>' : '';
@@ -321,7 +331,7 @@ function vNuevoService() {
     '<label>Fotos (opcional, hasta 3) ' + ayuda('Se achican solas para que pesen poco. El cliente las ve en su ficha. Usalas solo cuando haga falta (por ejemplo, si el cliente las pide).') + '</label>' + (f.fotos && f.fotos.length ? '<div class="fotos">' + f.fotos.map((u, i) => '<span class="fq"><img src="' + u + '" alt=""><button type="button" class="x" aria-label="Quitar foto" data-acc="fotoDel" data-i="' + i + '">×</button></span>').join('') + '</div>' : '') +
     '<p class="fest" id="fotoSt">' + esc(f.fotoMsg || ((f.fotos || []).length ? '✓ ' + f.fotos.length + (f.fotos.length === 1 ? ' foto lista' : ' fotos listas') + ' (máximo 3)' : 'Todavía no agregaste fotos.')) + '</p>' +
     ((f.fotos || []).length < 3 ? '<div class="botones"><label class="btn sec fbt">📷 Sacar foto<input id="fotoCam" class="fin" type="file" accept="image/*" capture="environment"></label><label class="btn sec fbt">🖼 Galería<input id="fotoGal" class="fin" type="file" accept="image/*" multiple></label></div>' : '') +
-    '<label>Realizado por</label><div class="botones">' + Object.values(TECNICOS).map(t => '<button type="button" data-acc="svcTec" data-v="' + t.nombre + '" class="' + (f.tecnico === t.nombre ? 'sel' : '') + '">' + t.nombre + '</button>').join('') + '</div>' +
+    '<label>Realizado por</label><div class="botones">' + (S.sec ? [S.tec] : Object.values(TECNICOS)).map(t => '<button type="button" data-acc="svcTec" data-v="' + t.nombre + '" class="' + (f.tecnico === t.nombre ? 'sel' : '') + '">' + t.nombre + '</button>').join('') + '</div>' +
     '<p class="err" id="err"></p><button class="prim grande" data-acc="guardarService">' + (ed ? 'Guardar cambios' : 'Guardar service') + '</button><button class="sec" data-acc="atras">Cancelar</button></div>';
 }
 const fraseDe = (eq, i) => { const k = eq + ':' + String(i).toLowerCase(), b = String(i).toLowerCase(); return (S.frases && S.frases[k]) || FRASES[k] || FRASES[b] || ''; };
@@ -386,7 +396,7 @@ function vConfig() {
       '<div class="fi"><small>Podés usar {nombre} {equipo} {tecnico} {clave} {link}</small></div>' +
       textos.map(([k, n]) => '<details class="det"><summary>' + n + '</summary><textarea rows="4" data-txt="' + k + '">' + esc(t[k]) + '</textarea></details>').join('') +
       '<div class="fi"><button class="lnk" data-acc="guardarTextos">Guardar textos</button><button class="lnk gris" data-acc="textosOrig">Volver a los originales</button></div>') +
-    grupo('Ítems de cada equipo (comunes para los dos)',
+    (S.sec ? '' : grupo('Ítems de cada equipo (comunes para todos)',
       '<div class="chips">' + EQUIPOS.filter(x => x.id !== 'otro').map(x => '<button data-acc="cfgEq" data-v="' + x.id + '" class="chip2' + (eqSel === x.id ? ' on' : '') + '">' + esc(x.nombre) + '</button>').join('') + '<button data-acc="eqNuevo" class="chip2" style="border-style:dashed;color:var(--color);border-color:var(--color)">+ Agregar</button></div>' +
       (S.p.eqNuevo ? '<div class="fi"><input id="nomEq" class="mini" maxlength="25" placeholder="Ej: Microondas" autocomplete="off"><button class="lnk" data-acc="eqGuardar">Guardar</button></div>' : '') +
       '<div class="items">' + (S.items[eqSel] || []).map((i, n) => '<span class="it">' + esc(i) + '<button aria-label="Subir" data-acc="itemUp" data-n="' + n + '">↑</button><button aria-label="Quitar" data-acc="itemDel" data-n="' + n + '">×</button></span>').join('') + '</div>' +
@@ -394,25 +404,31 @@ function vConfig() {
     grupo('Texto de cada ítem (para ' + esc((EQ[eqSel] || {}).nombre || eqSel) + ')',
       '<div class="fi"><small>Es lo que se escribe solo en el detalle del service: «En este equipo se realizó …». Lo podés editar. Los que dicen “sin texto” usan una frase genérica hasta que los completes.</small></div>' +
       (S.items[eqSel] || []).map(i => { const f = fraseDe(eqSel, i); return '<details class="det" name="frd"><summary>' + esc(i) + (f ? '' : ' <small style="color:#b45309">· sin texto</small>') + '</summary><textarea rows="3" data-fr="' + esc(i) + '" placeholder="Ej: el cambio de … y se verificó que …">' + esc(f) + '</textarea></details>'; }).join('') +
-      '<p id="frMsg" class="vacio"></p><div class="fi"><button class="lnk" data-acc="frasesGuardar">Guardar textos</button><button class="lnk" data-acc="frasesIA">Completar los vacíos con IA</button><button class="lnk gris" data-acc="frasesOrig">Volver a los originales</button></div>') +
+      '<p id="frMsg" class="vacio"></p><div class="fi"><button class="lnk" data-acc="frasesGuardar">Guardar textos</button><button class="lnk" data-acc="frasesIA">Completar los vacíos con IA</button><button class="lnk gris" data-acc="frasesOrig">Volver a los originales</button></div>') ) +
     grupo('Ayuda',
       fi('Cómo funciona cada cosa', '', '<button class="lnk" data-acc="irInfo">Ver info</button>') +
       fi('<span class="lnk" data-acc="irStickers">Stickers hoja A3 ›</span>', '16 por hoja. Tocá el nombre para verlos.', '<button class="lnk" data-acc="stickersPdf">Imprimir o enviar</button>')) +
-    (S.tec.nombre === 'Mauricio' ? tecnicosHTML(grupo) : '') +
+    (S.sec ? '' : tecnicosHTML(grupo)) +
     '<div class="gt">Abrir WhatsApp con…</div><div class="grupo"><div class="fi col"><small>Para los botones de enviar clave, presupuesto o avisos. Se guarda solo en este celular. Si tenés WhatsApp y WhatsApp Business, elegí cuál abrir o que te pregunte cada vez.</small><div class="botones">' + [['auto', 'Automático'], ['normal', 'WhatsApp'], ['business', 'WhatsApp Business'], ['preguntar', 'Preguntar siempre']].map(([v, n]) => '<button type="button" data-acc="waApp" data-v="' + v + '" class="' + (waApp() === v ? 'sel' : '') + '">' + n + '</button>').join('') + '</div></div></div>' +
-    '<div class="gt">Respaldo completo (con fotos)</div><div class="grupo"><div class="fi col"><small>Baja un archivo con todos los clientes, equipos, services y fotos. Guardalo en Drive, iCloud o la compu. Último: ' + (S.ultTs ? cuandoResp(S.ultTs) : S.ultResp ? fechaCorta(S.ultResp) : 'ninguno') + '</small><div id="respEst">' + (window.__resp ? '<p>Respaldo listo (' + window.__resp.n + ' registros, ' + Math.round(window.__resp.blob.size / 1024) + ' KB). Guardalo ahora:</p><button class="prim" data-acc="respaldoGuardar">Guardar / compartir archivo</button>' : '') + '</div><button class="prim" data-acc="respaldoCompleto">Hacer respaldo completo</button></div></div>' +
+    (S.sec ? '' : '<div class="gt">Respaldo completo (con fotos)</div><div class="grupo"><div class="fi col"><small>Baja un archivo con todos los clientes, equipos, services y fotos. Guardalo en Drive, iCloud o la compu. Último: ' + (S.ultTs ? cuandoResp(S.ultTs) : S.ultResp ? fechaCorta(S.ultResp) : 'ninguno') + '</small><div id="respEst">' + (window.__resp ? '<p>Respaldo listo (' + window.__resp.n + ' registros, ' + Math.round(window.__resp.blob.size / 1024) + ' KB). Guardalo ahora:</p><button class="prim" data-acc="respaldoGuardar">Guardar / compartir archivo</button>' : '') + '</div><button class="prim" data-acc="respaldoCompleto">Hacer respaldo completo</button></div></div>') +
     '<div class="gt">Aplicación</div><div class="grupo"><div class="fi"><div class="ft"><b>Versión</b><small>' + esc(String(window.__ver || '—')) + '</small></div><button class="prim chico" data-acc="actualizar">Actualizar</button></div></div>' +
     '<button class="lnk salir" data-acc="salir">Cerrar sesión</button>';
 }
 
+const soyDueno = () => S.tec.nombre === 'Mauricio';
 function tecnicosHTML(grupo) {
-  const fila = (t, sub, btn) => '<div class="fi"><div class="ft"><b>' + esc(t) + '</b><small style="overflow-wrap:anywhere">' + esc(sub) + '</small></div><div class="fc">' + btn + '</div></div>';
-  const n = S.p.tecNuevo;
-  return grupo('Quién puede entrar (solo dueño)',
-    [...FIJOS].map(m => fila(TECNICOS[m].nombre + ' · letra ' + TECNICOS[m].letra, m, '<small>Fijo</small>')).join('') +
-    (S.tecs || []).filter(d => !FIJOS.has(d.mail)).map(d => fila(tecCompleto(d) ? d.nombre + ' · letra ' + d.letra : 'Falta nombre y WhatsApp', d.mail, (tecCompleto(d) ? '' : '<button class="lnk" data-acc="tecForm" data-v="' + esc(d.mail) + '">Completar</button>') + '<button class="lnk gris" data-acc="tecQuitar" data-v="' + esc(d.mail) + '">Quitar</button>')).join('') +
-    (n == null ? '<div class="fi"><button class="lnk" data-acc="tecForm" data-v="">+ Habilitar un técnico</button></div>'
-      : '<div class="fi col"><small>El mail tiene que ser el de su cuenta de Google. Va a poder ver y cargar todos los clientes.</small><input id="nuevoTec" type="email" autocapitalize="none" autocomplete="off" placeholder="mail@gmail.com" value="' + esc(n) + '"' + (n ? ' readonly' : '') + '><input id="tecNom" maxlength="15" autocomplete="off" placeholder="Nombre"><input id="tecTel" type="tel" autocomplete="off" placeholder="WhatsApp, ej: 11 2345 6789"><p id="tecErr" class="err"></p><button class="prim" data-acc="addTec">Habilitar</button><button class="lnk gris" data-acc="tecForm" data-v="no">Cancelar</button></div>'));
+  const fila = (t, sub, btn) => '<div class="fi"><div class="ft"><b>' + esc(t) + '</b><small style="overflow-wrap:anywhere">' + sub + '</small></div><div class="fc" style="text-align:right">' + btn + '</div></div>';
+  const n = S.p.tecNuevo, yo = (S.user.email || '').toLowerCase(), bot = (acc, m, t, gris) => '<button class="lnk' + (gris ? ' gris' : '') + '" data-acc="' + acc + '" data-v="' + esc(m) + '">' + t + '</button>';
+  return grupo('Quién puede entrar',
+    '<div class="fi"><small><b>Fijo:</b> ve todos los clientes. <b>Secundario:</b> ve solo los clientes que cargó o a los que les hizo un service.</small></div>' +
+    [...FIJOS].map(m => fila(TECNICOS[m].nombre + ' · letra ' + TECNICOS[m].letra, esc(m), '<small>Fijo</small>')).join('') +
+    (S.tecs || []).filter(d => !FIJOS.has(d.mail)).map(d => {
+      const ok = tecCompleto(d), fijo = d.rol === 'fijo';
+      return fila(ok ? d.nombre + ' · letra ' + d.letra : 'Falta nombre y WhatsApp', esc(d.mail) + (ok ? '<br><b>' + (fijo ? 'Fijo' : 'Secundario') + '</b>' : ''),
+        (ok ? (d.mail === yo ? '' : bot('tecRol', d.mail, fijo ? 'Pasar a secundario' : 'Hacer fijo')) : soyDueno() ? bot('tecForm', d.mail, 'Completar') : '') + (soyDueno() ? bot('tecQuitar', d.mail, 'Quitar', 1) : ''));
+    }).join('') +
+    (!soyDueno() ? '' : n == null ? '<div class="fi"><button class="lnk" data-acc="tecForm" data-v="">+ Habilitar un técnico</button></div>'
+      : '<div class="fi col"><small>El mail tiene que ser el de su cuenta de Google. Entra como secundario.</small><input id="nuevoTec" type="email" autocapitalize="none" autocomplete="off" placeholder="mail@gmail.com" value="' + esc(n) + '"' + (n ? ' readonly' : '') + '><input id="tecNom" maxlength="15" autocomplete="off" placeholder="Nombre"><input id="tecTel" type="tel" autocomplete="off" placeholder="WhatsApp, ej: 11 2345 6789"><p id="tecErr" class="err"></p><button class="prim" data-acc="addTec">Habilitar</button><button class="lnk gris" data-acc="tecForm" data-v="no">Cancelar</button></div>'));
 }
 // Nombre y WhatsApp de los técnicos agregados, para que la ficha y el presupuesto del cliente le escriban al que corresponde.
 const contactosPub = l => ({ contactos: l.filter(d => !FIJOS.has(d.mail) && tecCompleto(d)).map(d => ({ nombre: d.nombre, tel: d.tel })) });
@@ -513,7 +529,7 @@ const ACC = {
     try {
       for (const e of equiposDe(c.id)) {
         const sv = await getDocs(collection(db, 'equipos', e.id, 'services'));
-        const cb = {}; try { const q = await getDocs(query(collection(db, 'cobros'), where('clave', '==', e.id))); q.docs.forEach(d => cb[d.id] = d.data()); } catch (_) {}
+        const cb = {}; try { const q = await getDocs(cobrosDe(e.id)); q.docs.forEach(d => cb[d.id] = d.data()); } catch (_) {}
         sv.docs.forEach(d => items.push({ e, s: { id: d.id, ...d.data() }, cobro: cb[d.id] || null }));
       }
       items.sort((a, b) => String(b.s.fecha).localeCompare(String(a.s.fecha)));
@@ -582,7 +598,8 @@ const ACC = {
       if (dup && (mismo || confirm('Ya existe ' + dup.nombre + ' con ese teléfono. ¿Agregar el equipo a ese cliente?'))) { cid = dup.id; nombre = dup.nombre; if (mismo && dir && dir !== (dup.direccion || '')) dirNueva = dir; }
     }
     const b = writeBatch(db);
-    if (!cid) { const r = doc(collection(db, 'clientes')); cid = r.id; b.set(r, { nombre, telefono, direccion: dir, creado: hoyISO() }); }
+    if (!cid) { const r = doc(collection(db, 'clientes')); cid = r.id; b.set(r, { nombre, telefono, direccion: dir, creado: hoyISO(), tecnicos: [S.tec.nombre] }); }
+    else marcarCliente(b, cid, S.tec.nombre);
     if (dirNueva) b.set(doc(db, 'clientes', cid), { direccion: dirNueva }, { merge: true });
     const xEq = EQ[pickEq] && EQ[pickEq].extra ? EQ[pickEq] : null, tipoG = xEq ? 'otro' : pickEq, otroG = xEq ? xEq.nombre : pickEq === 'otro' ? lee('otroNombre') : '';
     const clave = claveNueva();
@@ -612,7 +629,7 @@ const ACC = {
     const m = t === 'ninguno' ? { tipo: 'ninguno' } : { tipo: t, fecha: t === 'seguimiento' ? addDias(hoyISO(), 30) : addMeses(hoyISO(), 6) };
     e.mantenimiento = m; setDoc(doc(db, 'equipos', e.id), { mantenimiento: m }, { merge: true });
     if (t !== 'ninguno') { const c = clienteDe(e); if (c) setDoc(doc(db, 'avisos', 'm_' + e.id), { tipo: t === 'seguimiento' ? 'seg' : 'mant', fecha: m.fecha, estado: 'pendiente', tecnico: S.tec.nombre, clave: e.id, equipo: e.tipo, equipoNombre: e.otroNombre || '', cliente: c.nombre, telefono: c.telefono }, { merge: true }); }
-    else setDoc(doc(db, 'avisos', 'm_' + e.id), { estado: 'descartado' }, { merge: true });
+    else setDoc(doc(db, 'avisos', 'm_' + e.id), { estado: 'descartado' }, { merge: true }).catch(() => {});
     pintar();
   },
   baja: el => { if (!confirm('¿Dar de baja este equipo? Se frenan los avisos.')) return; const e = S.equipos.find(x => x.id === el.dataset.id); e.baja = true; setDoc(doc(db, 'equipos', e.id), { baja: true, bajaFecha: hoyISO() }, { merge: true }); S.avisos.filter(a => a.clave === e.id).forEach(a => marcarAviso(a.id, 'descartado')); pintar(); },
@@ -657,6 +674,7 @@ const ACC = {
     if (f.mant !== 'ninguno') { const fm = f.mant === 'seguimiento' ? addDias(f.fecha, 30) : addMeses(f.fecha, f.meses); upd.mantenimiento = { tipo: f.mant, fecha: fm }; b.set(doc(db, 'avisos', 'm_' + e.id), { ...base, tipo: f.mant === 'seguimiento' ? 'seg' : 'mant', fecha: fm }); }
     else upd.mantenimiento = { tipo: 'ninguno' };
     b.set(doc(db, 'equipos', e.id), upd, { merge: true });
+    if (c) marcarCliente(b, c.id, tec);
     if (+f.cobro > 0) setDoc(doc(db, 'cobros', id), { fecha: f.fecha, tecnico: tec, clave: e.id, cliente: c ? c.nombre : '', equipo: f.equipo, equipoNombre: e.otroNombre || '', monto: +f.cobro, nota: f.cobroNota || '' }).catch(() => { S.msg = 'El service se guardó, pero el cobro no (falta habilitar los cobros en Firebase).'; pintar(); });
     const r = await Promise.race([b.commit().then(() => 'ok'), new Promise(res => setTimeout(() => res('lento'), 5000))]);
     Object.assign(e, upd, { tecnicos: Array.from(new Set((e.tecnicos && e.tecnicos.length ? e.tecnicos : [e.tecnicoAlta]).concat(tec))) });
@@ -732,10 +750,16 @@ const ACC = {
     const usadas = new Set([...Object.values(TECNICOS), ...otros].map(t => t.letra));
     const letra = [...plano(nombre).toUpperCase(), ...LETRAS].find(x => LETRAS.includes(x) && !usadas.has(x));
     if (!letra) return err('No quedan letras libres.');
-    const d = { nombre, letra, tel, alta: hoyISO() }, b = writeBatch(db);
+    const d = { nombre, letra, tel, rol: 'secundario', alta: hoyISO() }, b = writeBatch(db);
     b.set(doc(db, 'tecnicos', mail), d); b.set(doc(db, 'presupuestos_pub', '_contactos'), contactosPub([...otros, { mail, ...d }]));
-    b.commit().then(() => { S.msg = nombre + ' ya puede entrar con ' + mail + '. Sus claves empiezan con ' + letra + '.'; pintar(); }).catch(e => { S.msg = 'No se pudo habilitar: ' + e.code; pintar(); });
+    b.commit().then(() => { S.msg = nombre + ' ya puede entrar con ' + mail + ' como secundario. Sus claves empiezan con ' + letra + '.'; pintar(); }).catch(e => { S.msg = 'No se pudo habilitar: ' + e.code; pintar(); });
     delete S.p.tecNuevo; S.msg = navigator.onLine ? 'Guardando…' : 'Sin internet: se habilita cuando vuelva la conexión.'; pintar();
+  },
+  tecRol: el => {
+    const mail = el.dataset.v, d = (S.tecs || []).find(x => x.mail === mail); if (S.sec || !d || FIJOS.has(mail)) return;
+    const rol = d.rol === 'fijo' ? 'secundario' : 'fijo';
+    if (!confirm(rol === 'fijo' ? '¿Hacer fijo a ' + d.nombre + '? Va a poder ver, modificar y borrar todos los clientes.' : '¿Pasar a ' + d.nombre + ' a secundario? Va a ver solo sus clientes.')) return;
+    setDoc(doc(db, 'tecnicos', mail), { rol }, { merge: true }).then(() => { S.msg = d.nombre + ' ahora es ' + rol + '.'; pintar(); }).catch(e => { S.msg = 'No se pudo cambiar: ' + e.code; pintar(); });
   },
   tecQuitar: el => {
     const mail = el.dataset.v, d = (S.tecs || []).find(x => x.mail === mail); if (!d || FIJOS.has(mail)) return;
@@ -745,6 +769,8 @@ const ACC = {
   },
   salir: () => signOut(auth)
 };
+// Deja anotado en el cliente qué técnicos lo atienden: así un secundario ve los suyos. El secundario no lo toca (ya es suyo).
+function marcarCliente(b, cid, tec) { if (!S.sec) b.set(doc(db, 'clientes', cid), { tecnicos: arrayUnion(tec) }, { merge: true }); }
 async function borrarEquipoDatos(clave) {
   const sv = await getDocs(collection(db, 'equipos', clave, 'services'));
   const av = await getDocs(query(collection(db, 'avisos'), where('clave', '==', clave)));
@@ -762,6 +788,7 @@ async function guardarEdicion(f, e, c) {
     const lista = S.svcs.map(x => x.id === id ? { ...x, ...svc } : x).sort((a, z) => z.fecha.localeCompare(a.fecha)), top = lista[0];
     const upd = { ultimaFecha: top.fecha, ultimoTecnico: top.tecnico, garantiaHasta: addDias(top.fecha, +top.garantiaDias || 0) };
     b.set(doc(db, 'equipos', e.id), { ...upd, tecnicos: arrayUnion(tec) }, { merge: true });
+    if (c) marcarCliente(b, c.id, tec);
     // si cambió la fecha, mover los avisos de seguimiento y reseña que todavía están pendientes
     if (ant.fecha && ant.fecha !== f.fecha) {
       const a5 = S.avisos.find(x => x.id === id + '_d5'), ar = S.avisos.find(x => x.id === id + '_r');
@@ -949,7 +976,7 @@ function presGuardar() {
   const i = S.presup.findIndex(x => x.id === p.id), copia = { ...limpio, id: p.id }; if (i >= 0) S.presup[i] = copia; else S.presup.push(copia);
   const cat = { mo: catDe('mo', p.eq).slice(), mat: catDe('mat', p.eq).slice() }; let cambio = false;
   p.items.forEach(it => { const l = cat[it.sec]; if (!l.some(x => x.toLowerCase() === it.desc.trim().toLowerCase())) { l.push(it.desc.trim()); cambio = true; } });
-  if (cambio) { S.presCat = { ...S.presCat, [catKey('mo', p.eq)]: cat.mo.slice(0, 40), [catKey('mat', p.eq)]: cat.mat.slice(0, 40) }; setDoc(doc(db, 'config', 'presCat'), S.presCat).catch(() => {}); }
+  if (cambio && !S.sec) { S.presCat = { ...S.presCat, [catKey('mo', p.eq)]: cat.mo.slice(0, 40), [catKey('mat', p.eq)]: cat.mat.slice(0, 40) }; setDoc(doc(db, 'config', 'presCat'), S.presCat).catch(() => {}); }
 }
 // ===== IA (Gemini vía Firebase AI Logic). App aparte con SDK 12 para no tocar el resto. =====
 const SDK_IA = 'https://www.gstatic.com/firebasejs/12.6.0/';
