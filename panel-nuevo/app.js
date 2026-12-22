@@ -60,8 +60,16 @@ function iniciar() {
   escuchar(query(collection(db, 'movimientos'), where('fecha', '>=', mes)), s => S.movs = s.docs.map(d => ({ id: d.id, ...d.data() })));
   escuchar(doc(db, 'config', 't_' + S.tec.nombre), s => { S.cfg = fusion(DEFAULT_CFG, s.exists() ? s.data() : {}); aplicarApariencia(); });
   escuchar(doc(db, 'config', 'respaldo_completo'), s => { S.ultResp = s.exists() ? (s.data().fecha || '') : ''; S.ultTs = s.exists() ? (s.data().ts || 0) : 0; S.respOculto = s.exists() ? (s.data().ocultoHasta || '') : ''; S.ultRespOk = true; });
-  escuchar(doc(db, 'config', 'items'), s => { const d = s.exists() ? { ...s.data() } : {}; S.frases = d._frases || {}; delete d._frases; S.items = { ...ITEMS, ...d }; });
+  escuchar(doc(db, 'config', 'items'), s => { const d = s.exists() ? { ...s.data() } : {}; S.frases = d._frases || {}; delete d._frases; ponerExtras(d._equipos); delete d._equipos; S.items = { ...ITEMS, ...d }; });
 }
+// Electrodomésticos agregados desde Configuración. En la base se guardan como tipo "otro" + nombre, así la ficha del cliente los muestra sin cambios.
+const plano = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+function ponerExtras(l) {
+  for (let i = EQUIPOS.length - 1; i >= 0; i--) if (EQUIPOS[i].extra) { delete EQ[EQUIPOS[i].id]; EQUIPOS.splice(i, 1); }
+  S.extras = (Array.isArray(l) ? l : []).filter(x => x && x.id && x.nombre);
+  S.extras.forEach(x => { const o = { id: x.id, nombre: x.nombre, art: 'el equipo', extra: true }; EQ[x.id] = o; EQUIPOS.splice(EQUIPOS.length - 1, 0, o); });
+}
+const idEq = e => { if (!e || e.tipo !== 'otro') return e && e.tipo; const x = (S.extras || []).find(x => plano(x.nombre) === plano(e.otroNombre)); return x ? x.id : 'otro'; };
 function fusion(base, extra) { const o = JSON.parse(JSON.stringify(base)); for (const k in extra) { if (k === 'textos') o.textos = { ...o.textos, ...extra.textos }; else o[k] = extra[k]; } return o; }
 const guardarCfg = patch => { Object.assign(S.cfg, patch); if (patch.textos) S.cfg.textos = { ...S.cfg.textos, ...patch.textos }; setDoc(doc(db, 'config', 't_' + S.tec.nombre), patch, { merge: true }); aplicarApariencia(); };
 
@@ -167,7 +175,7 @@ function vClientes() {
 }
 
 function equipoForm(pref = '', e = {}) {
-  return '<label>Electrodoméstico *</label><div class="botones" id="eqbtns">' + EQUIPOS.map(x => '<button type="button" data-acc="pickEq" data-v="' + x.id + '" class="eqb ' + (e.tipo === x.id ? 'sel' : '') + '">' + x.nombre + '</button>').join('') + '</div>' +
+  return '<label>Electrodoméstico *</label><div class="botones" id="eqbtns">' + EQUIPOS.map(x => '<button type="button" data-acc="pickEq" data-v="' + x.id + '" class="eqb ' + (e.tipo === x.id ? 'sel' : '') + '">' + esc(x.nombre) + '</button>').join('') + '</div>' +
     '<div id="otroBox"' + (e.tipo === 'otro' || pickEq === 'otro' ? '' : ' hidden') + '><label>¿Qué equipo es? *</label><input id="otroNombre" placeholder="Ej: anafe, ventilador de techo" autocomplete="off" value="' + esc(e.otroNombre) + '"></div>' +
     '<div class="etq"><button type="button" class="sec" data-acc="etqFoto">📷 Foto de la etiqueta (completa marca, modelo y serie)</button><input type="file" id="fotoEtq" accept="image/*" hidden><div id="etqEst"></div></div>' +
     '<div class="dos"><div><label>Marca</label><input id="marca" value="' + esc(e.marca) + '"></div><div><label>Modelo</label><input id="modelo" value="' + esc(e.modelo) + '"></div></div><label>N° de serie</label><input id="serie" value="' + esc(e.serie) + '">';
@@ -243,7 +251,7 @@ function vNuevoService() {
   const f = S.p.form, c = S.cfg, ed = !!S.p.editId;
   return '<div class="top"><h1>' + (ed ? 'Editar service' : 'Nuevo service') + '</h1><small>Clave ' + fmtClave(e.id) + '</small></div><div class="card">' +
     '<div class="fila"><div><b>' + esc(eqDe(e).nombre) + ' ' + esc(e.marca) + ' ' + esc(e.modelo) + '</b><br><small>' + (ed ? 'Estás corrigiendo un service ya guardado. Los avisos ya creados no se tocan, salvo que cambies la fecha.' : 'Este service se carga en este equipo. Si es otro equipo, creá uno nuevo desde el cliente.') + '</small></div></div>' +
-    '<label>Qué se hizo</label><div class="botones">' + (S.items[f.equipo] || []).concat(f.items.filter(i => i !== 'Otro' && !(S.items[f.equipo] || []).includes(i)), ['Otro']).map(i => '<button type="button" data-acc="svcItem" data-v="' + esc(i) + '" class="itb ' + (f.items.includes(i) ? 'sel' : '') + '">' + (f.items.includes(i) ? '✓ ' : '') + esc(i) + '</button>').join('') + '</div>' +
+    '<label>Qué se hizo</label><div class="botones">' + (S.items[idEq(e)] || []).concat(f.items.filter(i => i !== 'Otro' && !(S.items[idEq(e)] || []).includes(i)), ['Otro']).map(i => '<button type="button" data-acc="svcItem" data-v="' + esc(i) + '" class="itb ' + (f.items.includes(i) ? 'sel' : '') + '">' + (f.items.includes(i) ? '✓ ' : '') + esc(i) + '</button>').join('') + '</div>' +
     '<label>Detalle</label><textarea id="detalle" rows="3">' + esc(f.detalle) + '</textarea>' +
     '<label>Motivo / falla</label><input id="motivo" value="' + esc(f.motivo) + '" placeholder="Ej: el horno no prendía">' +
     '<div class="dos"><div><label>Garantía (días)</label><input id="gar" type="number" value="' + f.garantia + '"></div><div><label>Fecha</label><input id="fecha" type="date" value="' + f.fecha + '"></div></div>' +
@@ -261,7 +269,7 @@ const fraseDe = (eq, i) => { const k = eq + ':' + String(i).toLowerCase(), b = S
 function actualizarDetalle() {
   const f = S.p.form; if (!f || f.detalleEditado) return;
   const e = S.equipos.find(x => x.id === S.p.id), eq = EQ[(e && e.tipo) || f.equipo] || EQ.otro;
-  const d = f.items.filter(i => i !== 'Otro').map(i => fraseDe((e && e.tipo) || f.equipo, i) || 'el servicio de ' + i.toLowerCase());
+  const d = f.items.filter(i => i !== 'Otro').map(i => fraseDe((e && idEq(e)) || f.equipo, i) || 'el servicio de ' + i.toLowerCase());
   const t = d.length ? 'En ' + demostrativo(eq.art) + ' se realizó ' + lista(d) + '.' : '';
   f.detalle = t; const el = $('detalle'); if (el) el.value = t;
 }
@@ -320,9 +328,10 @@ function vConfig() {
       textos.map(([k, n]) => '<details class="det"><summary>' + n + '</summary><textarea rows="4" data-txt="' + k + '">' + esc(t[k]) + '</textarea></details>').join('') +
       '<div class="fi"><button class="lnk" data-acc="guardarTextos">Guardar textos</button><button class="lnk gris" data-acc="textosOrig">Volver a los originales</button></div>') +
     grupo('Ítems de cada equipo (comunes para los dos)',
-      '<div class="chips">' + EQUIPOS.filter(x => x.id !== 'otro').map(x => '<button data-acc="cfgEq" data-v="' + x.id + '" class="chip2' + (eqSel === x.id ? ' on' : '') + '">' + x.nombre + '</button>').join('') + '</div>' +
+      '<div class="chips">' + EQUIPOS.filter(x => x.id !== 'otro').map(x => '<button data-acc="cfgEq" data-v="' + x.id + '" class="chip2' + (eqSel === x.id ? ' on' : '') + '">' + esc(x.nombre) + '</button>').join('') + '<button data-acc="eqNuevo" class="chip2" style="border-style:dashed;color:var(--color);border-color:var(--color)">+ Agregar</button></div>' +
+      (S.p.eqNuevo ? '<div class="fi"><input id="nomEq" class="mini" maxlength="25" placeholder="Ej: Microondas" autocomplete="off"><button class="lnk" data-acc="eqGuardar">Guardar</button></div>' : '') +
       '<div class="items">' + (S.items[eqSel] || []).map((i, n) => '<span class="it">' + esc(i) + '<button aria-label="Subir" data-acc="itemUp" data-n="' + n + '">↑</button><button aria-label="Quitar" data-acc="itemDel" data-n="' + n + '">×</button></span>').join('') + '</div>' +
-      '<div class="fi"><input id="nuevoItem" class="mini" placeholder="Nuevo ítem"><button class="lnk" data-acc="itemAdd">Agregar</button></div>') +
+      '<div class="fi"><input id="nuevoItem" class="mini" placeholder="Nuevo ítem"><button class="lnk" data-acc="itemAdd">Agregar</button></div>' + (EQ[eqSel] && EQ[eqSel].extra ? '<div class="fi"><button class="lnk gris" data-acc="eqQuitar">Quitar ' + esc(EQ[eqSel].nombre) + ' de la lista</button></div>' : '')) +
     grupo('Texto de cada ítem (para ' + esc((EQ[eqSel] || {}).nombre || eqSel) + ')',
       '<div class="fi"><small>Es lo que se escribe solo en el detalle del service: «En este equipo se realizó …». Lo podés editar. Los que dicen “sin texto” usan una frase genérica hasta que los completes.</small></div>' +
       (S.items[eqSel] || []).map(i => { const f = fraseDe(eqSel, i); return '<details class="det" name="frd"><summary>' + esc(i) + (f ? '' : ' <small style="color:#b45309">· sin texto</small>') + '</summary><textarea rows="3" data-fr="' + esc(i) + '" placeholder="Ej: el cambio de … y se verificó que …">' + esc(f) + '</textarea></details>'; }).join('') +
@@ -502,10 +511,11 @@ const ACC = {
     const b = writeBatch(db);
     if (!cid) { const r = doc(collection(db, 'clientes')); cid = r.id; b.set(r, { nombre, telefono, direccion: dir, creado: hoyISO() }); }
     if (dirNueva) b.set(doc(db, 'clientes', cid), { direccion: dirNueva }, { merge: true });
+    const xEq = EQ[pickEq] && EQ[pickEq].extra ? EQ[pickEq] : null, tipoG = xEq ? 'otro' : pickEq, otroG = xEq ? xEq.nombre : pickEq === 'otro' ? lee('otroNombre') : '';
     const clave = claveNueva();
-    b.set(doc(db, 'equipos', clave), { clienteId: cid, clienteNombre: nombre || (c0 && c0.nombre) || '', tipo: pickEq, otroNombre: pickEq === 'otro' ? lee('otroNombre') : '', marca: lee('marca'), modelo: lee('modelo'), serie: lee('serie'), creado: hoyISO(), tecnicoAlta: S.tec.nombre, tecnicos: [S.tec.nombre], baja: false, mantenimiento: { tipo: 'ninguno' } });
+    b.set(doc(db, 'equipos', clave), { clienteId: cid, clienteNombre: nombre || (c0 && c0.nombre) || '', tipo: tipoG, otroNombre: otroG, marca: lee('marca'), modelo: lee('modelo'), serie: lee('serie'), creado: hoyISO(), tecnicoAlta: S.tec.nombre, tecnicos: [S.tec.nombre], baja: false, mantenimiento: { tipo: 'ninguno' } });
     b.commit().catch(e => { S.msg = 'No se pudo guardar: ' + e.code; pintar(); });
-    S.equipos.push({ id: clave, clienteId: cid, clienteNombre: nombre || (c0 && c0.nombre) || '', tipo: pickEq, otroNombre: pickEq === 'otro' ? lee('otroNombre') : '', marca: lee('marca'), modelo: lee('modelo'), tecnicoAlta: S.tec.nombre, mantenimiento: { tipo: 'ninguno' } });
+    S.equipos.push({ id: clave, clienteId: cid, clienteNombre: nombre || (c0 && c0.nombre) || '', tipo: tipoG, otroNombre: otroG, marca: lee('marca'), modelo: lee('modelo'), tecnicoAlta: S.tec.nombre, mantenimiento: { tipo: 'ninguno' } });
     ir('clave', { id: clave });
   },
   guardarCliente: el => {
@@ -607,6 +617,20 @@ const ACC = {
     } catch (e) { ($('frMsg') || msg).textContent = errIA(e); }
   },
   cfgEq: el => { S.p.cfgEq = el.dataset.v; pintar(); },
+  eqNuevo: () => { S.p.eqNuevo = !S.p.eqNuevo; pintar(); if (S.p.eqNuevo) setTimeout(() => { const i = $('nomEq'); if (i) i.focus(); }, 80); },
+  eqGuardar: () => {
+    const v = lee('nomEq').replace(/\s+/g, ' ').replace(/^./, c => c.toUpperCase()); if (!plano(v)) return;
+    const ya = EQUIPOS.find(x => plano(x.nombre) === plano(v)); S.p.eqNuevo = false;
+    if (ya) { if (ya.id !== 'otro') S.p.cfgEq = ya.id; S.msg = ya.nombre + ' ya está en la lista.'; return pintar(); }
+    const l = (S.extras || []).concat({ id: 'x_' + plano(v).replace(/ /g, '_'), nombre: v });
+    ponerExtras(l); S.p.cfgEq = l[l.length - 1].id; S.msg = v + ' agregado. Ahora cargale sus ítems.';
+    setDoc(doc(db, 'config', 'items'), { _equipos: l }, { mergeFields: ['_equipos'] }).catch(() => { S.msg = 'No se pudo guardar el electrodoméstico.'; pintar(); }); pintar();
+  },
+  eqQuitar: () => {
+    const x = EQ[S.p.cfgEq]; if (!x || !x.extra || !confirm('¿Quitar ' + x.nombre + ' de la lista? Los clientes ya cargados no se tocan.')) return;
+    const l = S.extras.filter(y => y.id !== x.id); ponerExtras(l); S.p.cfgEq = 'lavarropas'; S.msg = x.nombre + ' quitado de la lista.';
+    setDoc(doc(db, 'config', 'items'), { _equipos: l }, { mergeFields: ['_equipos'] }).catch(() => { S.msg = 'No se pudo guardar.'; pintar(); }); pintar();
+  },
   itemAdd: () => { const v = lee('nuevoItem'); if (!v) return; const k = S.p.cfgEq || 'lavarropas'; S.items = { ...S.items, [k]: (S.items[k] || []).concat(v) }; setDoc(doc(db, 'config', 'items'), { [k]: S.items[k] }, { merge: true }); pintar(); },
   itemDel: el => { const k = S.p.cfgEq || 'lavarropas'; S.items = { ...S.items, [k]: S.items[k].filter((_, i) => i !== +el.dataset.n) }; setDoc(doc(db, 'config', 'items'), { [k]: S.items[k] }, { merge: true }); pintar(); },
   itemUp: el => { const k = S.p.cfgEq || 'lavarropas', n = +el.dataset.n; if (!n) return; const a = S.items[k].slice(); [a[n - 1], a[n]] = [a[n], a[n - 1]]; S.items = { ...S.items, [k]: a }; setDoc(doc(db, 'config', 'items'), { [k]: a }, { merge: true }); pintar(); },
