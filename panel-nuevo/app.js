@@ -172,10 +172,23 @@ function equipoForm(pref = '', e = {}) {
     '<div class="etq"><button type="button" class="sec" data-acc="etqFoto">📷 Foto de la etiqueta (completa marca, modelo y serie)</button><input type="file" id="fotoEtq" accept="image/*" hidden><div id="etqEst"></div></div>' +
     '<div class="dos"><div><label>Marca</label><input id="marca" value="' + esc(e.marca) + '"></div><div><label>Modelo</label><input id="modelo" value="' + esc(e.modelo) + '"></div></div><label>N° de serie</label><input id="serie" value="' + esc(e.serie) + '">';
 }
+// Al poner el teléfono: si ya es cliente, completa nombre y dirección (y los limpia si se corrige el número)
+function completarPorTel() {
+  const caja = $('yaCliente'); if (!caja) return;
+  const tel = limpiarTel(lee('tel')), c = tel ? S.clientes.find(x => x.telefono === tel) : null;
+  [['nombre', c && c.nombre], ['dir', c && c.direccion]].forEach(([id, v]) => {
+    const el = $(id); if (!el) return;
+    if (v && (!el.value.trim() || el.dataset.auto)) { el.value = v; el.dataset.auto = '1'; }
+    else if (!v && el.dataset.auto) { el.value = ''; delete el.dataset.auto; }
+  });
+  const eqs = c ? equiposDe(c.id) : [];
+  caja.innerHTML = c ? '<div class="aviso"><b>Ya es cliente: ' + esc(c.nombre) + '</b>' + (eqs.length ? '<br>Tiene: ' + eqs.map(e => esc(eqDe(e).nombre) + ' (' + fmtClave(e.id) + ')').join(', ') : '') + '<br>Elegí el electrodoméstico nuevo y guardá: queda con sus otros equipos.</div>' : '';
+}
+document.addEventListener('input', ev => { const id = ev.target.id; if (S.vista !== 'nuevoCliente') return; if (id === 'tel') completarPorTel(); else if (id === 'nombre' || id === 'dir') delete ev.target.dataset.auto; });
 function vNuevoCliente() {
   const c = S.p.cliente, pre = S.p.pre || {};
   return '<div class="top"><h1>' + (c ? 'Agregar equipo' : 'Nuevo cliente') + '</h1></div><div class="card">' +
-    (c ? '<p><b>' + esc(c.nombre) + '</b></p>' : '<label>Nombre *</label><input id="nombre" autocomplete="off" value="' + esc(pre.nombre || '') + '"><label>Teléfono *</label><input id="tel" type="tel" placeholder="Pegá el número como lo tengas" autocomplete="off" value="' + esc(pre.tel || '') + '"><label>Dirección</label><input id="dir" autocomplete="off" value="' + esc(pre.dir || '') + '">') +
+    (c ? '<p><b>' + esc(c.nombre) + '</b></p>' : '<label>Teléfono * (empezá por acá)</label><input id="tel" type="tel" placeholder="Pegá el número como lo tengas" autocomplete="off" value="' + esc(pre.tel || '') + '"><div id="yaCliente" role="status"></div><label>Nombre *</label><input id="nombre" autocomplete="off" value="' + esc(pre.nombre || '') + '"><label>Dirección</label><input id="dir" autocomplete="off" value="' + esc(pre.dir || '') + '">') +
     equipoForm() + '<p class="err" id="err"></p><button class="prim grande" data-acc="crearCliente">' + (c ? 'Crear equipo y clave' : 'Crear cliente y clave') + '</button><button class="sec" data-acc="atras">Cancelar</button></div>';
 }
 
@@ -472,7 +485,7 @@ const ACC = {
   atras: () => history.back(),
   pickEq: el => { pickEq = el.dataset.v; document.querySelectorAll('#app .eqb').forEach(b => b.classList.toggle('sel', b.dataset.v === pickEq)); const ob = $('otroBox'); if (ob) { ob.hidden = pickEq !== 'otro'; if (!ob.hidden) { const i = $('otroNombre'); if (i) i.focus(); } } },
   crearCliente: () => {
-    const c0 = S.p.cliente; let nombre, telefono, dir;
+    const c0 = S.p.cliente; let nombre, telefono, dir, dirNueva = '';
     if (!c0) { nombre = lee('nombre'); telefono = limpiarTel(lee('tel')); dir = lee('dir'); }
     const err = m => { $('err').textContent = m; };
     if (!c0 && !nombre) return err('Falta el nombre.');
@@ -483,10 +496,12 @@ const ACC = {
     let cid = c0 && c0.id;
     if (!c0) {
       const dup = S.clientes.find(c => c.telefono === telefono);
-      if (dup && confirm('Ya existe ' + dup.nombre + ' con ese teléfono. ¿Agregar el equipo a ese cliente?')) { cid = dup.id; nombre = dup.nombre; }
+      const mismo = dup && String(dup.nombre || '').trim().toLowerCase() === nombre.trim().toLowerCase();
+      if (dup && (mismo || confirm('Ya existe ' + dup.nombre + ' con ese teléfono. ¿Agregar el equipo a ese cliente?'))) { cid = dup.id; nombre = dup.nombre; if (mismo && dir && dir !== (dup.direccion || '')) dirNueva = dir; }
     }
     const b = writeBatch(db);
     if (!cid) { const r = doc(collection(db, 'clientes')); cid = r.id; b.set(r, { nombre, telefono, direccion: dir, creado: hoyISO() }); }
+    if (dirNueva) b.set(doc(db, 'clientes', cid), { direccion: dirNueva }, { merge: true });
     const clave = claveNueva();
     b.set(doc(db, 'equipos', clave), { clienteId: cid, clienteNombre: nombre || (c0 && c0.nombre) || '', tipo: pickEq, otroNombre: pickEq === 'otro' ? lee('otroNombre') : '', marca: lee('marca'), modelo: lee('modelo'), serie: lee('serie'), creado: hoyISO(), tecnicoAlta: S.tec.nombre, tecnicos: [S.tec.nombre], baja: false, mantenimiento: { tipo: 'ninguno' } });
     b.commit().catch(e => { S.msg = 'No se pudo guardar: ' + e.code; pintar(); });
