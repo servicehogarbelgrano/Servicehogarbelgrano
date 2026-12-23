@@ -476,7 +476,7 @@ const ACC = {
   abrirPres: el => { const p = S.presup.find(x => x.id === el.dataset.id); if (p) ir('presupuesto', { pres: JSON.parse(JSON.stringify(p)) }); },
   presAdd: el => { const p = S.p.pres; p.items.push({ sec: el.dataset.sec, desc: el.dataset.n || '' }); presRedactar(p); pintar(); setTimeout(() => { const l = document.querySelectorAll('[data-pf=desc]'); const u = l[l.length - 1]; if (u && !el.dataset.n) u.focus(); }, 60); },
   presDel: el => { const p = S.p.pres; p.items.splice(+el.dataset.i, 1); presRedactar(p); pintar(); },
-  presEq: el => { const p = S.p.pres, v = el.dataset.v; if (p.enviado || (p.eq || 'aire') === v) return; if (p.items.some(i => i.desc.trim()) && !confirm('Se borran los ítems cargados para armar el presupuesto de ' + EQ_PRES[v] + '. ¿Seguir?')) return; p.eq = v; p.items = []; p.textoEditado = false; presRedactar(p); pintar(); },
+  presEq: el => { const p = S.p.pres, v = el.dataset.v; if (presBloq(p) || (p.eq || 'aire') === v) return; if (p.items.some(i => i.desc.trim()) && !confirm('Se borran los ítems cargados para armar el presupuesto de ' + EQ_PRES[v] + '. ¿Seguir?')) return; p.eq = v; p.items = []; p.textoEditado = false; presRedactar(p); pintar(); },
   respaldoCompleto: async el => {
     const bt = el; bt.disabled = true; const t0 = Date.now(); const say = (t, pct) => { const est = $('respEst'); if (est) est.innerHTML = '<p>' + esc(t) + (pct != null ? ' · <b>' + pct + '%</b>' : '') + '</p>' + (pct != null ? '<div style="height:10px;background:#dde3e0;border-radius:6px;overflow:hidden"><div style="height:10px;width:' + pct + '%;background:#0f766e"></div></div><small>' + Math.round((Date.now() - t0) / 1000) + ' s</small>' : ''); };
     try {
@@ -511,13 +511,13 @@ const ACC = {
   presGuardar: () => { presGuardar(); history.back(); },
   presVer: () => { presGuardar(); mostrarPresupuesto(S.p.pres, 'ver'); },
   presWA: () => {
-    const p = S.p.pres; if (!p.enviado && !presValido(p)) return; if (!p.enviado) p.enviado = Date.now(); presGuardar();
+    const p = S.p.pres; if (!presBloq(p) && !presValido(p)) return; if (!p.enviado) p.enviado = Date.now(); presGuardar();
     const txt = 'Hola ' + primerNombre(p.cliente.nombre) + ', te paso el presupuesto ' + p.numero + ' de Service Hogar Belgrano.\nLo ves completo y podés aceptarlo o avisarme que lo estás pensando desde acá (también lo podés bajar en PDF):\n' + PRES_URL + p.id;
     const tel = limpiarTel(p.cliente.tel);
     if (tel) abrirWA(tel, txt); else if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else window.open(waLink('', txt), '_blank');
     pintar();
   },
-  presPDF: () => { const p = S.p.pres; if (!p.enviado && !presValido(p)) return; if (!p.enviado) p.enviado = Date.now(); presGuardar(); mostrarPresupuesto(p, true); pintar(); },
+  presPDF: () => { const p = S.p.pres; if (!presBloq(p) && !presValido(p)) return; if (!p.enviado) p.enviado = Date.now(); presGuardar(); mostrarPresupuesto(p, true); pintar(); },
   presEstado: el => { const p = S.p.pres; p.estado = el.dataset.v; if (p.enviado && S.pub[p.id]) S.pub[p.id].estado = ['aceptado', 'pensando'].includes(p.estado) ? p.estado : 'pendiente'; if (p.enviado && S.pub[p.id]) setDoc(doc(db, 'presupuestos_pub', p.id), { estado: ['aceptado', 'pensando'].includes(p.estado) ? p.estado : 'pendiente' }, { merge: true }).catch(() => {}); pintar(); },
   presBorrar: el => { const id = el.dataset.id; if (!confirm('¿Borrar este presupuesto? No se puede deshacer.')) return; deleteDoc(doc(db, 'config', 'pres_' + id)); S.presup = S.presup.filter(x => x.id !== id); if (S.vista === 'presupuesto') history.back(); else pintar(); },
   presDup: el => { const p = S.presup.find(x => x.id === el.dataset.id); if (!p) return; const id = idSeguro(); const n = presNuevo(id); n.cliente = { nombre: '', tel: '', dir: '' }; n.items = JSON.parse(JSON.stringify(p.items)); n.notas = p.notas; ir('presupuesto', { pres: n, nuevo: true }); },
@@ -955,6 +955,12 @@ function presRedactar(p) {
   p.texto = t; const e = $('ptexto'); if (e) e.value = t;
 }
 const PRES_URL = 'https://servicehogarbelgrano.com.ar/presupuesto.html#';
+// Un presupuesto enviado queda bloqueado, salvo que sea sin costo (precio 0): ese se puede seguir editando y al guardar se actualiza el link del cliente.
+function presBloq(p) {
+  if (!p.enviado) return false;
+  const g = S.presup.find(x => x.id === p.id) || p, v = g.precio;
+  return !(String(v === undefined || v === null ? '' : v).trim() !== '' && +v === 0);
+}
 function presPublicar(p) {
   const pub = { numero: p.numero, fecha: p.fecha, validez: +p.validez || 0, cliente: p.cliente.nombre || '', tecnico: p.tecnico, texto: p.texto || '', mat: p.items.filter(i => i.sec === 'mat' && i.desc.trim()).map(i => i.desc.trim()), eq: p.eq || 'aire', precio: +p.precio || 0, notas: p.notas || '' };
   if (!S.pub[p.id]) pub.estado = 'pendiente';
@@ -967,7 +973,7 @@ function presValido(p) {
 }
 function presGuardar() {
   const p = S.p.pres; if (!p) return;
-  if (!p.enviado) { p.items.forEach(i => { i.desc = fnc(i.desc); }); p.texto = fnc(p.texto); p.notas = fnc(p.notas); p.precio = String(p.precio === undefined || p.precio === null ? '' : p.precio).trim() === '' ? '' : Math.round(+p.precio || 0); }
+  if (!presBloq(p)) { p.items.forEach(i => { i.desc = fnc(i.desc); }); p.texto = fnc(p.texto); p.notas = fnc(p.notas); p.precio = String(p.precio === undefined || p.precio === null ? '' : p.precio).trim() === '' ? '' : Math.round(+p.precio || 0); }
   p.items = p.items.filter(i => i.desc.trim());
   if (!S.presup.some(x => x.id === p.id) && S.presup.some(x => x.numero === p.numero)) p.numero = sigNumero(p.numero.charAt(0));
   const limpio = { ...p, tipo: 'presupuesto' }; delete limpio.id;
@@ -1021,7 +1027,7 @@ function dictarHTML() {
   return '<div class="card">' + bt + '<small>' + (d.estado === 'grabando' ? 'Grabando… contá el trabajo, el equipo, el cliente y el precio. Máximo 2 minutos.' : 'Contá el trabajo con tus palabras. Lo ordena, usa tus ítems y lo redacta prolijo. Lo revisás antes de mandarlo.') + '</small>' + (d.msg ? '<p class="' + (d.ok ? '' : 'err') + '">' + esc(d.msg) + '</p>' : '') + '</div>';
 }
 async function dictarToggle() {
-  const p = S.p && S.p.pres; if (!p || p.enviado) return;
+  const p = S.p && S.p.pres; if (!p || presBloq(p)) return;
   if (REC && REC.state === 'recording') { REC.stop(); return; }
   if (!navigator.mediaDevices || !window.MediaRecorder) { S.dict = { msg: 'Este celular no deja grabar desde la app.' }; pintar(); return; }
   let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { S.dict = { msg: 'No hay permiso para usar el micrófono. Activalo en Ajustes y probá de nuevo.' }; pintar(); return; }
@@ -1053,7 +1059,7 @@ function promptPres(p) {
     'Equipo elegido ahora en pantalla: ' + (p.eq || 'aire') + ' (usalo si el audio no dice otro).\nCatálogo por equipo:\n' + cats;
 }
 function aplicarDictado(r) {
-  const p = S.p && S.p.pres; if (!p || p.enviado || !r) return;
+  const p = S.p && S.p.pres; if (!p || presBloq(p) || !r) return;
   if (p.items.some(i => i.desc.trim()) && !confirm('Ya hay ítems cargados. ¿Reemplazarlos por lo que dictaste?')) { S.dict = {}; pintar(); return; }
   const eq = EQ_PRES[r.eq] ? r.eq : (p.eq || 'aire'); p.eq = eq;
   const c = r.cliente || {}; ['nombre', 'tel', 'dir'].forEach(k => { if (c[k] && !String(p.cliente[k] || '').trim()) p.cliente[k] = String(c[k]).trim(); });
@@ -1096,14 +1102,14 @@ function vPresupuestos() {
 }
 function vPresupuesto() {
   const p = S.p.pres; if (!p) return '';
-  const L = !!p.enviado, D = L ? ' disabled' : '';
+  const L = presBloq(p), D = L ? ' disabled' : '';
   const bloque = (sec, tit) => {
     const filas = p.items.map((it, i) => it.sec !== sec ? '' : '<div class="fi pl"><input class="pd" data-pf="desc" data-i="' + i + '" placeholder="Descripción" value="' + esc(it.desc) + '"' + D + '>' + (L ? '' : '<button class="x" aria-label="Quitar" data-acc="presDel" data-i="' + i + '">×</button>') + '</div>').join('');
     const usados = new Set(p.items.filter(i => i.sec === sec).map(i => i.desc.toLowerCase()));
     const chips = L ? '' : catDe(sec).filter(n => !usados.has(n.toLowerCase())).slice(0, 14).map(n => '<button class="chip2" data-acc="presAdd" data-sec="' + sec + '" data-n="' + esc(n) + '">+ ' + esc(n) + '</button>').join('');
     return '<div class="gt">' + tit + '</div><div class="grupo pg">' + filas + '<div class="chips">' + chips + (L ? '' : '<button class="chip2 on" data-acc="presAdd" data-sec="' + sec + '">+ Otro</button>') + '</div></div>';
   };
-  return '<div class="top"><h1>' + (S.p.nuevo ? 'Nuevo presupuesto' : 'Presupuesto') + '</h1><small>' + esc(p.numero) + '</small></div>' + (L ? '<div class="bloq">Enviado por WhatsApp el ' + fechaCorta(new Date(p.enviado).toISOString().slice(0, 10)) + '. Ya no se puede editar (el estado sí).</div>' : '') +
+  return '<div class="top"><h1>' + (S.p.nuevo ? 'Nuevo presupuesto' : 'Presupuesto') + '</h1><small>' + esc(p.numero) + '</small></div>' + (L ? '<div class="bloq">Enviado por WhatsApp el ' + fechaCorta(new Date(p.enviado).toISOString().slice(0, 10)) + '. Ya no se puede editar (el estado sí).</div>' : p.enviado ? '<div class="bloq">Enviado por WhatsApp el ' + fechaCorta(new Date(p.enviado).toISOString().slice(0, 10)) + '. Como es sin costo, lo podés seguir editando: al guardar, el cliente ve la versión nueva en el mismo link.</div>' : '') +
     (L ? '' : dictarHTML()) +
     '<div class="gt">Cliente</div><div class="grupo"><div class="fi col"><input data-pt="nombre" placeholder="Nombre" value="' + esc(p.cliente.nombre) + '" autocomplete="off"' + D + '><input data-pt="tel" type="tel" placeholder="Teléfono (para mandarlo por WhatsApp)" value="' + esc(p.cliente.tel) + '" autocomplete="off"' + D + '><input data-pt="dir" placeholder="Dirección o lugar de la instalación" value="' + esc(p.cliente.dir) + '" autocomplete="off"' + D + '></div></div>' +
     '<div class="gt">Equipo</div><div class="grupo pg"><div class="chips">' + Object.keys(EQ_PRES).map(k => '<button class="chip2' + ((p.eq || 'aire') === k ? ' on' : '') + '" data-acc="presEq" data-v="' + k + '"' + D + '>' + EQ_PRES[k] + '</button>').join('') + '</div></div>' +
@@ -1111,12 +1117,12 @@ function vPresupuesto() {
     '<div class="gt">Texto del presupuesto</div><div class="grupo"><div class="fi col"><textarea id="ptexto" data-pt="texto" rows="4" placeholder="Se arma solo con los ítems que agregues"' + D + '>' + esc(p.texto) + '</textarea>' + (L ? '' : '<small>Se redacta solo con los ítems. Si lo cambiás a mano, se respeta tu texto.</small><button class="lnk" data-acc="presRegen">Volver a redactar automático</button>') + '</div></div>' +
     '<div class="gt">Precio</div><div class="grupo"><div class="fi tot"><div class="ft"><b>Precio total</b><small>Un solo precio por todo lo detallado.</small></div><span class="nm"><input data-pt="precio" type="number" inputmode="decimal" placeholder="0" value="' + esc(p.precio) + '"' + D + '><b id="pfmt" class="pfmt">' + (+p.precio ? $$(p.precio) : '') + '</b></span></div></div>' +
     '<div class="gt">Condiciones</div><div class="grupo"><div class="fi"><div class="ft"><b>Válido por</b></div><span class="nm"><input data-pt="validez" type="number" inputmode="numeric" value="' + esc(p.validez) + '"' + D + '><em>días</em></span></div><div class="fi col"><textarea data-pt="notas" rows="4" placeholder="Condiciones o aclaraciones"' + D + '>' + esc(p.notas) + '</textarea></div><div class="fi"><div class="ft"><b>Estado</b></div><div class="seg">' + [['pendiente', 'Pendiente'], ['pensando', 'Pensando'], ['aceptado', 'Aceptado'], ['rechazado', 'Rechazado']].map(([v, n]) => '<button data-acc="presEstado" data-v="' + v + '" class="' + ((S.pub[p.id] && ['aceptado', 'pensando'].includes(S.pub[p.id].estado) && ['pendiente', 'aceptado', 'pensando'].includes(p.estado) ? S.pub[p.id].estado : p.estado) === v ? 'on' : '') + '">' + n + '</button>').join('') + '</div></div></div>' +
-    '<button class="prim grande" data-acc="presVer">Ver e imprimir presupuesto</button><button class="sec grande" data-acc="presWA">' + (L ? 'Reenviar link por WhatsApp' : 'Enviar por WhatsApp (link)') + '</button><button class="sec grande" data-acc="presPDF">Enviar como PDF (sin botón de aceptar)</button>' + '<button class="sec grande" data-acc="presACliente">Pasar a cliente y crear clave</button><button class="sec grande" data-acc="presGuardar">Guardar</button>' +
+    '<button class="prim grande" data-acc="presVer">Ver e imprimir presupuesto</button><button class="sec grande" data-acc="presWA">' + (p.enviado ? 'Reenviar link por WhatsApp' : 'Enviar por WhatsApp (link)') + '</button><button class="sec grande" data-acc="presPDF">Enviar como PDF (sin botón de aceptar)</button>' + '<button class="sec grande" data-acc="presACliente">Pasar a cliente y crear clave</button><button class="sec grande" data-acc="presGuardar">Guardar</button>' +
     (S.p.nuevo ? '' : '<button class="lnk salir" data-acc="presBorrar" data-id="' + p.id + '">Borrar presupuesto</button>');
 }
 document.addEventListener('input', ev => {
   if (ev.target.id === 'cobro') { const c = $('cfmt'); if (c) c.textContent = +ev.target.value ? $$(ev.target.value) : ''; return; }
-  const el = ev.target, p = S.p && S.p.pres; if (!p || p.enviado || S.vista !== 'presupuesto') return;
+  const el = ev.target, p = S.p && S.p.pres; if (!p || presBloq(p) || S.vista !== 'presupuesto') return;
   if (el.dataset.pf) { p.items[+el.dataset.i].desc = el.value; presRedactar(p); }
   else if (el.dataset.pt) { const k = el.dataset.pt; if (['nombre', 'tel', 'dir'].includes(k)) p.cliente[k] = el.value; else { p[k] = el.value; if (k === 'texto') p.textoEditado = true; if (k === 'precio') { const f = $('pfmt'); if (f) f.textContent = el.value !== '' && +el.value === 0 ? 'Sin cargo' : +el.value ? $$(el.value) : ''; } } }
 });
