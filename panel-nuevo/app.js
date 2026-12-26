@@ -206,7 +206,7 @@ function vInicio() {
     '<div class="atajos"><button class="prim" data-nav="equipos">Equipos</button><button class="sec" data-acc="irEnviados">Enviados</button><button class="sec" data-acc="irCobros">Cobros</button></div>' +
     respAviso() +
     respPres() +
-    (sig ? '<div class="card tanda"><small>Siguiente aviso (quedan ' + vencen.length + ')</small><h2>' + esc(sig.cliente) + ' · ' + esc(eqAv(sig).nombre) + '</h2><p>' + ETIQ[sig.tipo] + '</p><button class="prim grande" data-acc="enviarAviso" data-id="' + sig.id + '">Enviar por WhatsApp</button><button class="sec" data-acc="noMandar" data-id="' + sig.id + '">No mandar</button></div>' : '') +
+    (sig ? '<div class="card tanda">' + (sig.telefono ? '<button class="chatb" data-acc="verChat" data-id="' + sig.id + '" aria-label="Abrir la conversación en WhatsApp">💬 Ver chat</button>' : '') + '<small>Siguiente aviso (quedan ' + vencen.length + ')</small><h2>' + esc(sig.cliente) + ' · ' + esc(eqAv(sig).nombre) + '</h2><p>' + ETIQ[sig.tipo] + '</p><button class="prim grande" data-acc="enviarAviso" data-id="' + sig.id + '">Enviar por WhatsApp</button><button class="sec" data-acc="noMandar" data-id="' + sig.id + '">No mandar</button></div>' : '') +
     '<div class="card"><h2>Para hoy</h2>' + (vencen.length ? (E.h ? vencen : vencen.slice(0, MAXH)).map(fila).join('') + mas(vencen.length - MAXH, 'h') : '<p class="vacio">Nada para hoy.</p>') + '</div>' +
     (prox.length ? '<div class="card"><h2>Próximos</h2>' + prox.map(fila).join('') + mas(masProx, 'p') + '</div>' : '');
 }
@@ -468,6 +468,7 @@ const ACC = {
   waApp: el => { try { localStorage.setItem('waApp', el.dataset.v); } catch (_) {} pintar(); },
   enviarAviso: el => { const a = S.avisos.find(x => x.id === el.dataset.id); if (!a) return; abrirWA(a.telefono, textoAviso(a)); marcarAviso(a.id, 'enviado'); },
   volverPend: el => setDoc(doc(db, 'avisos', el.dataset.id), { estado: 'pendiente' }, { merge: true }),
+  verChat: el => { const a = S.avisos.find(x => x.id === el.dataset.id); if (a && a.telefono) abrirWA(a.telefono, ''); },
   irEnviados: () => ir('enviados'),
   irCobros: () => ir('cobros'),
   irPres: () => ir('presupuestos'),
